@@ -27,6 +27,31 @@ the archive and checksum file are hosted by the same release, this alone is not
 a cryptographic publisher signature. Obtain release assets only from the
 Machinarchy Agent GitHub repository over HTTPS.
 
+## 1b. Install with `install.sh` (recommended)
+
+Each release also publishes `install.sh` (listed in `checksums.txt`). It
+downloads the archive for the pinned tag, verifies the checksum (and the build
+attestation when `gh` is installed), runs `install-systemd.sh`, and writes the
+enrolment settings. Save the install blob printed by
+`machinarchy hosts add --agent` to a file on the host, then:
+
+```bash
+VERSION=v0.1.0
+BASE="https://github.com/machinarchy/machinarchy-agent/releases/download/${VERSION}"
+curl --fail --location --proto '=https' --tlsv1.2 --remote-name "${BASE}/install.sh"
+grep -F "  install.sh" <(curl --fail --location --proto '=https' --tlsv1.2 "${BASE}/checksums.txt") | sha256sum --check
+sudo bash install.sh --version "${VERSION}" --blob-file agent.blob --start
+```
+
+- The blob is read from `--blob-file` or `--blob-stdin`, never from an argument.
+  Only the server URL, controller key, agent name and one-time token are accepted.
+- Existing settings in `agent.env` are kept; the token is stored in
+  `/etc/machinarchy-agent/enrollment.token` (mode `0600`). Delete it after the
+  agent registers.
+- Upgrade: run again with a newer `--version` and no blob. Roll back with
+  `--rollback`; remove with `--uninstall [--purge [--yes]]` (same `--version`).
+- The checksum only detects corruption; the attestation is the publisher check.
+
 ## 2. Install or upgrade
 
 Run the installer from the extracted release directory:

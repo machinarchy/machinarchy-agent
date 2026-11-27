@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# Machinarchy Agent installer. Published as a release asset next to the archives.
+#
+#   sudo bash install.sh --version vX.Y.Z --blob-file agent.blob [--start]
+#   sudo bash install.sh --version vX.Y.Z --uninstall [--purge [--yes]]
+#   sudo bash install.sh --version vX.Y.Z --rollback
+#
+# The install blob (printed by `machinarchy hosts add --agent`) holds a one-time
+# token. It is read from a file or standard input, never from the command line.
+# The archive is verified against the release checksums before anything runs.
+set -euo pipefail
+
+readonly REPO="machinarchy/machinarchy-agent"
+readonly DEFAULT_VERSION="@RELEASE_TAG@" # stamped by the release workflow
+readonly AGENT_GROUP="machagent"
+readonly CONFIG_DIR="/etc/machinarchy-agent"
+readonly SERVICE_NAME="machinarchy-agent"
+readonly VERSION_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'
+readonly MAX_BLOB_BYTES=4096
+
+die() { echo "install.sh: $*" >&2; exit 1; }
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  sudo bash install.sh --version TAG [--blob-file FILE | --blob-stdin] [--start]
+  sudo bash install.sh --version TAG --uninstall [--purge [--yes]]
+  sudo bash install.sh --version TAG --rollback
+
+--version   Release tag to install (defaults to the tag this script was released with).
+--blob-file Read the install blob from FILE. --blob-stdin reads it from standard input.
+            The blob is never accepted as an argument.
+--start     Enable and start the service after installing.
+USAGE
+}
+
+# parse_blob BLOB_FILE_OR_- : print validated KEY=VALUE lines. Only the four
+# settings a host needs are accepted; anything else is refused.
+parse_blob() {
+  local source="$1" raw decoded line key value
+  if [[ "${source}" == "-" ]]; then
+    raw="$(head -c $((MAX_BLOB_BYTES + 1)))" || true
+  else
+    [[ -f "${source}" ]] || die "blob file not found: ${source}"
+    raw="$(head -c $((MAX_BLOB_BYTES + 1)) -- "${source}")" || true
+  fi
+  ((${#raw} <= MAX_BLOB_BYTES)) || die "the blob is larger than ${MAX_BLOB_BYTES} bytes"
+  raw="$(tr -d '[:space:]' <<<"${raw}")"
+  [[ "${raw}" =~ ^[A-Za-z0-9+/]+=*$ ]] || die "the blob is not valid base64"
+  decoded="$(base64 -d <<<"${raw}" 2>/dev/null)" || die "the blob is not valid base64"
+  # No control characters except newline (command substitution drops NULs, so
+  # test the raw bytes too).
+  if LC_ALL=C grep -q '[[:cntrl:]]' < <(tr -d '\n' <<<"${decoded}"); then
+    die "the blob contains control characters"
+  fi
+
+  local seen_url="" seen_key="" seen_token="" out=""
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    [[ -z "${line}" || "${line}" == \#* ]] && continue
+    [[ "${line}" == *=* ]] || die "the blob has a malformed line"
+    key="${line%%=*}"
+    value="${line#*=}"
+    case "${key}" in
+      MACHINARCHY_AGENT_NAME) [[ "${value}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] || die "invalid agent name in the blob" ;;
+      MACHINARCHY_AGENT_SERVER_URL)
+        [[ "${value}" =~ ^https?://[][A-Za-z0-9.:/_-]+$ ]] || die "invalid server URL in the blob"
+        seen_url=1 ;;
+      MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY)
+        [[ "${value}" =~ ^[A-Za-z0-9+/=,]+$ ]] || die "invalid controller key in the blob"
+        seen_key=1 ;;
+      MACHINARCHY_AGENT_ENROLLMENT_TOKEN)
+        [[ "${value}" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || die "invalid enrolment token in the blob"
+        seen_token=1 ;;
+      *) die "the blob sets an unexpected setting: ${key}" ;;
+    esac
+    out+="${key}=${value}"$'\n'
+  done <<<"${decoded}"
+  [[ -n "${seen_url}" && -n "${seen_key}" && -n "${seen_token}" ]] || die "the blob must set the server URL, controller key and enrolment token"
+  printf '%s' "${out}"
+}
+
+# apply_blob SETTINGS CONFIG_DIR OWNER_SPEC : merge validated settings into
+# agent.env, keeping every other operator setting, and keep the token in its own
+# 0600 file instead of agent.env. OWNER_SPEC is "user:group" for agent.env/dir
+# files (root:machagent in production).
+apply_blob() {
+  local settings="$1" dir="$2" owner="$3" token_owner="$4"
+  local env_file="${dir}/agent.env" token_file="${dir}/enrollment.token"
+  local token="" tmp_env tmp_token line
+
+  while IFS= read -r line; do
+    [[ "${line}" == MACHINARCHY_AGENT_ENROLLMENT_TOKEN=* ]] && token="${line#*=}"
+  done <<<"${settings}"
+  [[ -n "${token}" ]] || die "no enrolment token to install"
+
+  tmp_token="$(umask 077 && mktemp "${dir}/.enrollment.token.XXXXXX")"
+  printf '%s\n' "${token}" >"${tmp_token}"
+  chmod 0600 "${tmp_token}"
+  chown "${token_owner}" "${tmp_token}"
+  mv -f -- "${tmp_token}" "${token_file}"
+
+  tmp_env="$(umask 027 && mktemp "${dir}/.agent.env.XXXXXX")"
+  if [[ -f "${env_file}" ]]; then
+    grep -v -E '^MACHINARCHY_AGENT_(NAME|SERVER_URL|CONTROLLER_PUBLIC_KEY|CONTROLLER_PUBLIC_KEY_FILE|ENROLLMENT_TOKEN|ENROLLMENT_TOKEN_FILE)=' "${env_file}" >"${tmp_env}" || true
+  fi
+  {
+    echo "# Set by install.sh; the one-time token is in ${token_file}."
+    while IFS= read -r line; do
+      [[ -n "${line}" && "${line}" != MACHINARCHY_AGENT_ENROLLMENT_TOKEN=* ]] && printf '%s\n' "${line}"
+    done <<<"${settings}"
+    echo "MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE=${token_file}"
+  } >>"${tmp_env}"
+  chmod 0640 "${tmp_env}"
+  chown "${owner}" "${tmp_env}"
+  mv -f -- "${tmp_env}" "${env_file}"
+}
+
+# fetch_release VERSION WORKDIR : download, verify and extract; print the extracted directory.
+fetch_release() {
+  local version="$1" work="$2" arch asset base listing
+  case "$(uname -m)" in
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "unsupported CPU architecture: $(uname -m) (amd64 and arm64 only)" ;;
+  esac
+  asset="machinarchy-agent_${version}_linux_${arch}.tar.gz"
+  base="https://github.com/${REPO}/releases/download/${version}"
+
+  for name in "${asset}" checksums.txt; do
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+      --output "${work}/${name}" "${base}/${name}" || die "could not download ${name} for ${version}"
+  done
+
+  listing="$(grep -F -e "  ${asset}" "${work}/checksums.txt" || true)"
+  [[ "$(wc -l <<<"${listing}")" -eq 1 && -n "${listing}" ]] || die "checksums.txt has no single entry for ${asset}"
+  (cd "${work}" && sha256sum --check --status <<<"${listing}") || die "checksum mismatch for ${asset}; nothing was installed"
+
+  if command -v gh >/dev/null 2>&1; then
+    gh attestation verify "${work}/${asset}" --repo "${REPO}" >/dev/null \
+      || die "attestation verification failed for ${asset} (remove gh from PATH to skip this optional check)"
+    echo "Attestation verified." >&2
+  else
+    echo "Note: gh is not installed; only the checksum was verified (it detects corruption, not a compromised release)." >&2
+  fi
+
+  tar -xzf "${work}/${asset}" -C "${work}"
+  [[ -d "${work}/machinarchy-agent_${version}_linux_${arch}" ]] || die "unexpected archive layout"
+  printf '%s\n' "${work}/machinarchy-agent_${version}_linux_${arch}"
+}
+
+main() {
+  local version="${DEFAULT_VERSION}" blob_source="" action=install start=0 purge=0 yes=0 dir
+  while (($#)); do
+    case "$1" in
+      --version) [[ $# -ge 2 ]] || die "--version needs a value"; version="$2"; shift 2 ;;
+      --blob-file) [[ $# -ge 2 ]] || die "--blob-file needs a path"; blob_source="$2"; shift 2 ;;
+      --blob-stdin) blob_source="-"; shift ;;
+      --start) start=1; shift ;;
+      --uninstall) action=uninstall; shift ;;
+      --rollback) action=rollback; shift ;;
+      --purge) purge=1; shift ;;
+      --yes) yes=1; shift ;;
+      -h|--help) usage; exit 0 ;;
+      *) usage >&2; die "unknown argument: $1 (the blob is never passed as an argument)" ;;
+    esac
+  done
+
+  [[ "$(id -u)" -eq 0 ]] || die "run as root (for example: sudo bash install.sh ...)"
+  [[ "$(uname -s)" == "Linux" ]] || die "Linux only"
+  [[ "${version}" =~ ${VERSION_PATTERN} ]] || die "pass --version vX.Y.Z (this script has no release tag stamped in)"
+  for tool in curl tar sha256sum base64 systemctl; do
+    command -v "${tool}" >/dev/null 2>&1 || die "required command not found: ${tool}"
+  done
+  if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
+
+  local settings=""
+  if [[ -n "${blob_source}" ]]; then
+    settings="$(parse_blob "${blob_source}")" # validate before downloading anything
+  fi
+
+  work="$(umask 077 && mktemp -d)"
+  trap 'rm -rf -- "${work:-}"' EXIT
+  dir="$(fetch_release "${version}" "${work}")"
+
+  case "${action}" in
+    uninstall)
+      local args=()
+      ((purge)) && args+=(--purge)
+      ((yes)) && args+=(--yes)
+      "${dir}/uninstall-systemd.sh" ${args[@]+"${args[@]}"}
+      exit 0 ;;
+    rollback)
+      "${dir}/rollback-systemd.sh"
+      exit 0 ;;
+  esac
+
+  "${dir}/install-systemd.sh"
+  if [[ -n "${settings}" ]]; then
+    apply_blob "${settings}" "${CONFIG_DIR}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
+    echo "Configuration written to ${CONFIG_DIR}/agent.env; one-time token in ${CONFIG_DIR}/enrollment.token."
+    systemctl is-active --quiet "${SERVICE_NAME}" && systemctl restart "${SERVICE_NAME}"
+  elif [[ ! -s "${CONFIG_DIR}/agent.env" ]]; then
+    echo "No blob given: edit ${CONFIG_DIR}/agent.env before starting."
+  fi
+  if ((start)); then
+    systemctl enable --now "${SERVICE_NAME}"
+    echo "Service started."
+  else
+    echo "Start it with: systemctl enable --now ${SERVICE_NAME}"
+  fi
+  echo "After the agent registers, delete ${CONFIG_DIR}/enrollment.token."
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
