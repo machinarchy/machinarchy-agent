@@ -1,0 +1,64 @@
+# Tags the protocol module (`protocol/vX.Y.Z`) whenever protocol/ changes on
+# main, so machinarchy can build against a fixed protocol version instead of
+# the moving head of main (audit F-22). Patch bumps are automatic; a minor or
+# major bump is a manual tag push by the owner.
+name: Protocol tag
+
+on:
+  push:
+    branches: [main]
+    paths: ["protocol/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: protocol-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag protocol module
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Protocol tests (race)
+        working-directory: protocol
+        run: go test -race ./...
+
+      - name: Create next patch tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          if [[ -n "$(git tag --points-at HEAD --list 'protocol/v*')" ]]; then
+            echo "HEAD is already tagged: $(git tag --points-at HEAD --list 'protocol/v*')"
+            exit 0
+          fi
+          latest="$(git tag --list 'protocol/v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^protocol/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
+          if [[ -z "$latest" ]]; then
+            next="protocol/v0.1.0"
+          else
+            ver="${latest#protocol/v}"
+            IFS=. read -r major minor patch <<<"$ver"
+            next="protocol/v${major}.${minor}.$((patch + 1))"
+          fi
+          echo "latest=${latest:-none} next=$next"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$next" -m "Protocol module $next" HEAD
+          git push origin "refs/tags/$next"

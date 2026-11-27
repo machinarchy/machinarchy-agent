@@ -58,3 +58,7 @@ it).
 
 Not yet exercised: the workflows have never run on GitHub, so watch the first
 release of each channel.
+
+## Protocol tags
+
+`protocol-tag.yml` runs on pushes to `main` that change `protocol/` (and on manual dispatch). It runs the protocol tests, then creates the next patch tag `protocol/vX.Y.Z` on that commit (the first one is `protocol/v0.1.0`; a commit that already has a tag is skipped). machinarchy builds against the newest `protocol/v*` tag, not `main` (audit F-22). Minor and major bumps are a manual tag push by the owner. Tags are created with the workflow `GITHUB_TOKEN`, so a tag-protection rule on `protocol/*` must allow it.
