@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-11-27 — Automatic `protocol/v*` tags (branch ai/protocol-auto-tag)
+
+- **Implemented:** `.github/workflows/protocol-tag.yml` tags the protocol module with the next patch version (`protocol/v0.1.0` first) on pushes to `main` that change `protocol/`, after running the protocol race tests; skips commits that already carry a protocol tag. Documented in `.github/WORKFLOWS.md`. Why: machinarchy's CLI release built against agent `main` (audit F-22); it now resolves the newest protocol tag.
+- **Not implemented:** automatic minor/major bumps (manual tag push by the owner).
+- **Checks run:** workflow YAML parse; bump logic against a scratch repo (v0.1.9 and v0.1.10 sort to v0.1.11). Not run: the workflow on GitHub (needs a push to `main`); tag-protection compatibility unverified.
+
 ## 2026-11-27 — Fix: flaky `TestRepeatedOperationRunsOnce` (branch ai/p8-gateway-transport)
 
 - **Fixed:** the test counted a republished terminal result as a second run. A repeated operation is not executed again, but the outbox may resend the stored result (at-least-once). The test now counts new `Accepted` notices, which only a real second run produces. Test only; no agent behavior change.
