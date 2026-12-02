@@ -1,7 +1,11 @@
 # Native Linux binary deployment (systemd)
 
 The supported native deployment is a Linux AMD64 or ARM64 binary managed by
-systemd. The release archive contains the binary, systemd unit, environment
+systemd. No distribution is tested or certified. `install.sh` needs `bash`,
+`curl`, `tar`, `sha256sum`, `base64`, `systemctl`, `getent`, `groupadd` and
+`useradd`.
+
+The release archive contains the binary, systemd unit, environment
 file template, installer, uninstaller, rollback helper and this guide.
 
 ## 1. Download and verify a release
@@ -26,6 +30,43 @@ The checksum detects accidental corruption or an incomplete download. Because
 the archive and checksum file are hosted by the same release, this alone is not
 a cryptographic publisher signature. Obtain release assets only from the
 Machinarchy Agent GitHub repository over HTTPS.
+
+## 1b. Install with `install.sh` (recommended)
+
+A release that publishes `install.sh` (v0.1.0 does not) installs and enrols a
+host with one command. The script downloads the archive for its own release tag,
+verifies the checksum (and the build attestation when `gh` is installed), runs
+`install-systemd.sh`, and writes the enrolment settings. Save the install blob
+printed by `machinarchy hosts add --agent` to `agent.blob` on the host, then:
+
+```bash
+curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-file agent.blob --start
+```
+
+Delete `agent.blob` afterwards; it holds the one-time token.
+
+That command runs `install.sh` as root trusting HTTPS and the GitHub repository.
+To check the script first, download it from a pinned tag and verify it before
+running it:
+
+```bash
+VERSION=vX.Y.Z
+BASE="https://github.com/machinarchy/machinarchy-agent/releases/download/${VERSION}"
+curl --fail --location --proto '=https' --tlsv1.2 --remote-name "${BASE}/install.sh"
+grep -F "  install.sh" <(curl --fail --location --proto '=https' --tlsv1.2 "${BASE}/checksums.txt") | sha256sum --check
+gh attestation verify install.sh --repo machinarchy/machinarchy-agent
+sudo bash install.sh --blob-file agent.blob --start
+```
+
+- The blob is read from `--blob-file` or `--blob-stdin`, never from an argument.
+  Only the server URL, controller key and one-time token are accepted (an agent
+  name sent by an older controller is dropped).
+- Existing settings in `agent.env` are kept; the token is stored in
+  `/etc/machinarchy-agent/enrollment.token` (mode `0600`). Delete it after the
+  agent registers; a missing token file does not stop later starts.
+- Upgrade: run again with a newer `--version` and no blob. Roll back with
+  `--rollback`; remove with `--uninstall [--purge [--yes]]` (add `--version` to pin a tag).
+- The checksum only detects corruption; the attestation is the publisher check.
 
 ## 2. Install or upgrade
 

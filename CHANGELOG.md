@@ -7,6 +7,11 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- `install.sh` release asset: installs a pinned release after checksum
+  verification and applies the controller's install blob. For systemd Linux
+  amd64/arm64; no distribution tested.
+- A configured enrolment token file that is missing now means no token, so it
+  can be deleted after enrolment.
 - `system.facts` reports custom facts from root-owned
   `/etc/machinarchy/facts.d/*.facts` files.
 - New read-only capability `system.packages` lists installed dpkg or rpm

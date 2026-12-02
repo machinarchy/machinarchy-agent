@@ -1,5 +1,21 @@
 # AI Change Log
 
+## 2026-12-03 — Install test no longer uses the machine's `gh` (branch ai/p28-install-sh)
+
+- **Fixed (test only):** `scripts/test-install.sh` kept `/usr/bin` on the installer's `PATH`, so CI ran the runner's real `gh` and the uninstall case failed attestation verification. The installer now sees only the stubs and the linked tools. `install.sh` is unchanged.
+- **Checks run:** the failure was reproduced in an Ubuntu 24.04 container with a failing `/usr/bin/gh`, and `scripts/test-install.sh` passes there after the fix; `make deployment-check` passes on macOS (`systemd-analyze` not installed, skipped). Not run: the rest of `make check` (no Go change), CI.
+
+## 2026-12-03 — Merge `main` (v0.2.1) into the install branch (branch ai/p28-install-sh)
+
+- **Why:** only `ChangeLogAI.md` conflicted; both sides' entries are kept. `CHANGELOG.md` gains the `install.sh` lines the branch lacked.
+- **Checks run:** `make check` (includes the install and release packaging tests and `shellcheck`) and `make vuln` pass; machinarchy `test/e2e` (required, from its `ai/p29-more-facts`) passes against this tree. Not run: `systemd-analyze` (not installed, skipped), a real systemd host, the container install exercise of the entry below, a published release.
+
+## 2026-12-02 — One-command install: land `install.sh` and fix it (branch ai/p28-install-sh)
+
+- **Implemented:** the 7.2 `install.sh` commit is brought onto current `main`. Fixed: it wrote `MACHINARCHY_AGENT_NAME` from the controller's blob into `agent.env`, which the agent refuses as a removed setting, so it is now dropped; deleting the enrolment token file as instructed made the next start fail, so a missing token file now means no token (an empty, non-private or symlinked file is still refused). `docs/deployment/systemd.md` gives the one-line command and states systemd Linux amd64/arm64 with no distribution tested.
+- **Not done:** no release contains `install.sh` yet.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed, skipped). Controller `test/e2e` against this tree passes. In an Ubuntu 24.04 container with a locally packaged v9.8.7 release, the controller's printed command ran `install.sh` and the packaged installer, and the agent enrolled with a real controller and restarted after the token file was deleted; `systemctl`, `sudo` and the download were stubbed, the gateway was plaintext, and the agent ran outside systemd. Not run: `make vuln`, a real systemd host, a published release, attestation.
+
 ## 2026-12-02 — AI workflow instructions (branch ai/p29-more-facts)
 
 - **Docs only:** `AGENTS.md` gains the owner's AI workflow section (local-only `PLAN.md`, one step per run, narrow reads, honest check reporting).
@@ -31,6 +47,12 @@
 - **Implemented:** `.github/workflows/protocol-tag.yml` tags the protocol module with the next patch version (`protocol/v0.1.0` first) on pushes to `main` that change `protocol/`, after running the protocol race tests; skips commits that already carry a protocol tag. Documented in `.github/WORKFLOWS.md`. Why: machinarchy's CLI release built against agent `main` (audit F-22); it now resolves the newest protocol tag.
 - **Not implemented:** automatic minor/major bumps (manual tag push by the owner).
 - **Checks run:** workflow YAML parse; bump logic against a scratch repo (v0.1.9 and v0.1.10 sort to v0.1.11). Not run: the workflow on GitHub (needs a push to `main`); tag-protection compatibility unverified.
+
+## 2026-11-27 — Phase 7 step 7.2: `install.sh` release asset (branch ai/p7-install-sh)
+
+- **Implemented:** `scripts/install.sh` downloads the archive for a pinned tag, verifies it against `checksums.txt` (fail closed) and `gh attestation verify` when `gh` is present, runs the packaged `install-systemd.sh`, and merges the install blob into `agent.env` (operator settings kept, token kept in `enrollment.token` 0600). The blob comes only from `--blob-file`/`--blob-stdin`, is validated (4 known settings, no metacharacters or control characters, 4 KiB limit) before any download. `--rollback` and `--uninstall [--purge --yes]` delegate to the packaged scripts. `release.yml` stamps the release tag into `install.sh`, adds it to `checksums.txt`, uploads and attests it. `docs/deployment/systemd.md` documents it.
+- **Tests:** `scripts/test-install.sh` (in `make deployment-check` with shellcheck): blob validation (unknown key, metacharacters, bad URL, control chars, bad base64, oversize), merge/idempotence/token mode, argv blob refused, bad blob refused before download, unsupported arch, checksum mismatch, attestation failure, uninstall/rollback delegation. Stubs for curl/id/uname/systemctl/gh; the success path through `install-systemd.sh` and writes under `/etc` are not exercised.
+- **Checks run:** `shellcheck -x` and `scripts/test-install.sh` pass on macOS and in ubuntu:24.04. Not run: `make check`, real systemd install, real release download/attestation (needs an owner-tagged release; `@RELEASE_TAG@` stamping untested outside the workflow). `CHANGELOG.md` is Release Please managed and was not edited. The owner's uncommitted `AGENTS.md` edit was left untouched.
 
 ## 2026-11-27 — Fix: flaky `TestRepeatedOperationRunsOnce` (branch ai/p8-gateway-transport)
 

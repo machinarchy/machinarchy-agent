@@ -82,6 +82,8 @@ systemd-verify: ## Run systemd-analyze verify on the unit (in a container when t
 deployment-check: ## Validate deployment scripts and release packaging
 	@for script in scripts/*.sh scripts/lib/*.sh; do bash -n "$$script"; done
 	./scripts/test-release-package.sh
+	./scripts/test-install.sh
+	shellcheck -x scripts/install.sh scripts/test-install.sh
 	./scripts/verify-systemd-unit.sh
 	./scripts/test-docker-deployment.sh
 
