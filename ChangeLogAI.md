@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-02 — Re-trigger CI and release (branch ai/retrigger-release)
+
+- **Why:** GitHub ran no workflow for the merge of #10 (d6cbab3) during a GitHub Actions outage, so no release PR was opened. Merging this note pushes to `main` again.
+- **Files:** `ChangeLogAI.md` only.
+- **Checks run:** none applicable (changelog only).
+
 ## 2026-12-02 — Client certificate for the identity key (branch ai/p27-agent-client-cert)
 
 - **Implemented:** over TLS the agent presents a self-signed client certificate for its existing Ed25519 identity key, built in memory, when the server asks (ADR-069 section 1 in machinarchy). No configuration, re-enrolment or protocol change; nothing is sent over plaintext or when not asked.
