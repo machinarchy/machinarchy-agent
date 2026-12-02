@@ -34,8 +34,10 @@ Usage:
 USAGE
 }
 
-# parse_blob BLOB_FILE_OR_- : print validated KEY=VALUE lines. Only the four
-# settings a host needs are accepted; anything else is refused.
+# parse_blob BLOB_FILE_OR_- : print validated KEY=VALUE lines. Only the three
+# settings a host needs are accepted; anything else is refused. Controllers up to
+# v0.2.0 also send MACHINARCHY_AGENT_NAME, which the agent refuses to start with,
+# so it is dropped.
 parse_blob() {
   local source="$1" raw decoded line key value
   if [[ "${source}" == "-" ]]; then
@@ -61,7 +63,7 @@ parse_blob() {
     key="${line%%=*}"
     value="${line#*=}"
     case "${key}" in
-      MACHINARCHY_AGENT_NAME) [[ "${value}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] || die "invalid agent name in the blob" ;;
+      MACHINARCHY_AGENT_NAME) continue ;;
       MACHINARCHY_AGENT_SERVER_URL)
         [[ "${value}" =~ ^https?://[][A-Za-z0-9.:/_-]+$ ]] || die "invalid server URL in the blob"
         seen_url=1 ;;

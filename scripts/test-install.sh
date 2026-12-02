@@ -25,6 +25,7 @@ printf '%s' "$(blob "${good}")" >"${tmp}/good.blob"
 
 out="$(parse_blob "${tmp}/good.blob")" || fail "valid blob rejected"
 grep -q '^MACHINARCHY_AGENT_ENROLLMENT_TOKEN=tok_123-abc$' <<<"${out}" || fail "token missing from parsed blob"
+grep -q 'MACHINARCHY_AGENT_NAME' <<<"${out}" && fail "the removed agent name setting must be dropped"
 out="$(parse_blob - <"${tmp}/good.blob")" || fail "blob on stdin rejected"
 
 bad_blobs=(

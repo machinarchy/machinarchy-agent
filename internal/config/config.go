@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -198,7 +199,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if cfg.ControllerPublicKeys, err = loadControllerKeys(getenv); err != nil {
 		return Config{}, err
 	}
-	if cfg.EnrollmentToken, err = valueOrFile(getenv, EnvEnrollmentToken, EnvEnrollmentTokenFile, true); err != nil {
+	if cfg.EnrollmentToken, err = enrollmentToken(getenv); err != nil {
 		return Config{}, err
 	}
 	return cfg, cfg.Validate()
@@ -299,6 +300,19 @@ func loadControllerKeys(getenv func(string) string) ([]ed25519.PublicKey, error)
 
 // valueOrFile reads a value from key or from the file named by fileKey.
 // Secret files must not be readable by group or others.
+// enrollmentToken reads the one-time token. The operator deletes the token file
+// once the agent has registered, so a missing file means no token rather than a
+// startup failure; every other problem with the file is still refused.
+func enrollmentToken(getenv func(string) string) (string, error) {
+	path := strings.TrimSpace(getenv(EnvEnrollmentTokenFile))
+	if path != "" && strings.TrimSpace(getenv(EnvEnrollmentToken)) == "" {
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+	}
+	return valueOrFile(getenv, EnvEnrollmentToken, EnvEnrollmentTokenFile, true)
+}
+
 func valueOrFile(getenv func(string) string, key, fileKey string, secret bool) (string, error) {
 	value, path := strings.TrimSpace(getenv(key)), strings.TrimSpace(getenv(fileKey))
 	if value != "" && path != "" {

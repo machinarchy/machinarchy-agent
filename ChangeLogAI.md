@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-02 — One-command install: land `install.sh` and fix it (branch ai/p28-install-sh)
+
+- **Implemented:** the 7.2 `install.sh` commit is brought onto current `main`. Fixed: it wrote `MACHINARCHY_AGENT_NAME` from the controller's blob into `agent.env`, which the agent refuses as a removed setting, so it is now dropped; deleting the enrolment token file as instructed made the next start fail, so a missing token file now means no token (an empty, non-private or symlinked file is still refused). `docs/deployment/systemd.md` gives the one-line command and states systemd Linux amd64/arm64 with no distribution tested.
+- **Not done:** no release contains `install.sh` yet.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed, skipped). Controller `test/e2e` against this tree passes. In an Ubuntu 24.04 container with a locally packaged v9.8.7 release, the controller's printed command ran `install.sh` and the packaged installer, and the agent enrolled with a real controller and restarted after the token file was deleted; `systemctl`, `sudo` and the download were stubbed, the gateway was plaintext, and the agent ran outside systemd. Not run: `make vuln`, a real systemd host, a published release, attestation.
+
 ## 2026-12-02 — Client certificate for the identity key (branch ai/p27-agent-client-cert)
 
 - **Implemented:** over TLS the agent presents a self-signed client certificate for its existing Ed25519 identity key, built in memory, when the server asks (ADR-069 section 1 in machinarchy). No configuration, re-enrolment or protocol change; nothing is sent over plaintext or when not asked.
@@ -19,6 +25,7 @@
 - **Implemented:** `.github/workflows/protocol-tag.yml` tags the protocol module with the next patch version (`protocol/v0.1.0` first) on pushes to `main` that change `protocol/`, after running the protocol race tests; skips commits that already carry a protocol tag. Documented in `.github/WORKFLOWS.md`. Why: machinarchy's CLI release built against agent `main` (audit F-22); it now resolves the newest protocol tag.
 - **Not implemented:** automatic minor/major bumps (manual tag push by the owner).
 - **Checks run:** workflow YAML parse; bump logic against a scratch repo (v0.1.9 and v0.1.10 sort to v0.1.11). Not run: the workflow on GitHub (needs a push to `main`); tag-protection compatibility unverified.
+
 ## 2026-11-27 — Phase 7 step 7.2: `install.sh` release asset (branch ai/p7-install-sh)
 
 - **Implemented:** `scripts/install.sh` downloads the archive for a pinned tag, verifies it against `checksums.txt` (fail closed) and `gh attestation verify` when `gh` is present, runs the packaged `install-systemd.sh`, and merges the install blob into `agent.env` (operator settings kept, token kept in `enrollment.token` 0600). The blob comes only from `--blob-file`/`--blob-stdin`, is validated (4 known settings, no metacharacters or control characters, 4 KiB limit) before any download. `--rollback` and `--uninstall [--purge --yes]` delegate to the packaged scripts. `release.yml` stamps the release tag into `install.sh`, adds it to `checksums.txt`, uploads and attests it. `docs/deployment/systemd.md` documents it.

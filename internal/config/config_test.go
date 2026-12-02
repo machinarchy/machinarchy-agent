@@ -114,6 +114,14 @@ func TestEnrollmentTokenFromFileMustBePrivate(t *testing.T) {
 	if err != nil || cfg.EnrollmentToken != token {
 		t.Fatalf("Load() = %q, %v", cfg.EnrollmentToken, err)
 	}
+	// Deleted after registration: the agent must still start, without a token.
+	cfg, err = Load(devEnv(map[string]string{EnvEnrollmentTokenFile: filepath.Join(t.TempDir(), "gone")}))
+	if err != nil || cfg.EnrollmentToken != "" {
+		t.Fatalf("missing token file: Load() = %q, %v", cfg.EnrollmentToken, err)
+	}
+	if _, err := Load(devEnv(map[string]string{EnvEnrollmentTokenFile: writeFile(t, "", 0o600)})); err == nil {
+		t.Fatal("empty enrollment token file accepted")
+	}
 	if _, err := Load(devEnv(map[string]string{EnvEnrollmentToken: "short"})); err == nil {
 		t.Fatal("short enrollment token accepted")
 	}
