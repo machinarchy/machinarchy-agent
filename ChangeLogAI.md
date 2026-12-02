@@ -1,5 +1,10 @@
 # AI Change Log
 
+## 2026-12-02 — AI workflow instructions (branch ai/p29-more-facts)
+
+- **Docs only:** `AGENTS.md` gains the owner's AI workflow section (local-only `PLAN.md`, one step per run, narrow reads, honest check reporting).
+- **Checks run:** none apply.
+
 ## 2026-12-02 — Custom facts and package inventory (branch ai/p29-more-facts)
 
 - **Implemented:** `agentv1.SystemFacts` gains `custom` and `custom_truncated`; new capability `system.packages` with `SystemPackages` and `Package` (additive; `ProtocolVersion` unchanged). Why: machinarchy ADR-070 (its phase B6); recorded here as ADR-0005.
