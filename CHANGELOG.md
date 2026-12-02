@@ -5,6 +5,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Added
+
+- `system.facts` reports mounted local disks and network interfaces with their
+  MAC and IP addresses (Linux, outside containers). The systemd unit now allows
+  `AF_NETLINK`; reinstall the unit, or interfaces are not reported.
+
 ### Changed
 
 - **Breaking:** the agent connects to the controller's agent gateway over gRPC

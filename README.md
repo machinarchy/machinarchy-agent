@@ -7,7 +7,7 @@ of explicitly enabled, bounded OS capabilities. There is no remote shell.
 | Capability | Purpose | Enabled by |
 |---|---|---|
 | `runtime.info` | Agent version, platform, enabled capabilities | always |
-| `system.facts` | Hostname, OS, kernel, CPU, memory, uptime, root FS | always |
+| `system.facts` | Hostname, OS, kernel, CPU, memory, uptime, root FS, disks, network interfaces (MAC and IP addresses) | always |
 | `service.status` | systemd unit state for allowlisted units | `MACHINARCHY_AGENT_SERVICE_MANAGEMENT_ENABLED` |
 | `service.control` | start, stop or restart allowlisted units | additionally `MACHINARCHY_AGENT_SERVICE_CONTROL_ENABLED` |
 

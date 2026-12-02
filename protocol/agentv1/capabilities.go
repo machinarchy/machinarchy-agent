@@ -50,6 +50,38 @@ type SystemFacts struct {
 	RootFS        *CapacityFacts   `json:"root_fs,omitempty"`
 	UptimeSeconds *uint64          `json:"uptime_seconds,omitempty"`
 	Agent         AgentRuntimeInfo `json:"agent"`
+	// Disks are the mounted local filesystems, one per device, at most
+	// MaxFactDisks.
+	Disks []DiskFacts `json:"disks,omitempty"`
+	// Interfaces are the network interfaces without loopback and container or
+	// bridge plumbing, at most MaxFactInterfaces.
+	Interfaces []InterfaceFacts `json:"interfaces,omitempty"`
+}
+
+// Bounds of the SystemFacts lists. An agent may report fewer entries to keep
+// the whole output small.
+const (
+	MaxFactDisks      = 16
+	MaxFactInterfaces = 16
+	MaxFactAddresses  = 8 // per interface
+)
+
+// DiskFacts describes one mounted filesystem.
+type DiskFacts struct {
+	Mount          string `json:"mount"`
+	Device         string `json:"device"`
+	Filesystem     string `json:"filesystem"`
+	TotalBytes     uint64 `json:"total_bytes"`
+	AvailableBytes uint64 `json:"available_bytes"`
+}
+
+// InterfaceFacts describes one network interface.
+type InterfaceFacts struct {
+	Name string `json:"name"`
+	MAC  string `json:"mac,omitempty"`
+	Up   bool   `json:"up"`
+	// Addresses are in CIDR form, without link-local addresses.
+	Addresses []string `json:"addresses,omitempty"`
 }
 
 // OperatingSystem identifies the host OS.

@@ -102,6 +102,14 @@ before sending, so a faulty KMS cannot emit messages agents reject.
 | `service.status` | `ServiceStatusRequest` | `ServiceStatus` | `MACHINARCHY_AGENT_SERVICE_MANAGEMENT_ENABLED` + allowlist |
 | `service.control` | `ServiceControlRequest` (`start`, `stop` or `restart`) | `ServiceControlResponse` | additionally `MACHINARCHY_AGENT_SERVICE_CONTROL_ENABLED` |
 
+`SystemFacts` also lists `disks` and `interfaces`, bounded by `MaxFactDisks`,
+`MaxFactInterfaces` and `MaxFactAddresses`; trailing entries are dropped to keep
+the output within 16 KiB. Both are omitted outside Linux and inside containers.
+Disks are local disk-backed filesystems, one per device (no network or FUSE
+mounts). Interfaces leave out loopback, container and bridge devices, devices
+that are down and have no MAC, and link-local addresses, and need `AF_NETLINK`. Older controllers ignore both
+fields, so `ProtocolVersion` is unchanged.
+
 There is no generic command or script execution.
 
 ## What the controller must implement
