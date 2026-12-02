@@ -469,6 +469,38 @@ func TestAgentVerifiesControllerCertificate(t *testing.T) {
 	e.waitServing(t)
 }
 
+// Under a controller that requires the client certificate, the agent enrols,
+// runs a command, returns its result and renews after a restart: all four
+// methods present the identity key, also when the controller restarts.
+func TestAgentPresentsClientCertificate(t *testing.T) {
+	serverTLS, caPEM, err := fakecontroller.NewTLS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller, err := fakecontroller.Start(context.Background(), controllerKey(1), enrollmentToken,
+		fakecontroller.WithTLS(serverTLS), fakecontroller.WithRequiredClientCert())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(controller.Close)
+	e := &env{t: t, controller: controller, stateFile: filepath.Join(t.TempDir(), "state", "state.json")}
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(caFile, caPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := e.config(func(c *config.Config) {
+		c.Environment = config.Production
+		c.Server.CAFile = caFile
+	})
+	r := e.start(cfg)
+	e.waitServing(t)
+	if err := r.stop(t); err != nil {
+		t.Fatal(err)
+	}
+	e.start(cfg) // stored identity: renews instead of registering
+	e.waitServing(t)
+}
+
 // The enrolment token and the lease are never logged, even at debug level.
 func TestSecretsAreNotLogged(t *testing.T) {
 	e := newEnv(t)

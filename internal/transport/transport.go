@@ -10,6 +10,7 @@ package transport
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -65,6 +66,9 @@ type Options struct {
 	ServerURL string
 	// CAFile adds trusted roots to the system pool.
 	CAFile string
+	// IdentityKey is presented as a TLS client certificate when the server
+	// asks for one. Without it, or over plaintext, none is sent.
+	IdentityKey ed25519.PrivateKey
 	// AllowPlaintext permits http:// URLs.
 	AllowPlaintext bool
 	// UserAgent identifies the agent version.
@@ -132,6 +136,13 @@ func Dial(opts Options) (Client, error) {
 				return nil, errors.New("server CA file holds no certificate")
 			}
 			tlsConfig.RootCAs = pool
+		}
+		if opts.IdentityKey != nil {
+			certificate, err := clientCertificate(opts.IdentityKey)
+			if err != nil {
+				return nil, err
+			}
+			tlsConfig.Certificates = []tls.Certificate{certificate}
 		}
 		creds = credentials.NewTLS(tlsConfig)
 	} else {

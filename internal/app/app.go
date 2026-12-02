@@ -96,7 +96,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		defer func() { stopMetrics(); <-done }()
 	}
 	client, err := transport.Dial(transport.Options{
-		ServerURL: a.cfg.Server.URL, CAFile: a.cfg.Server.CAFile, AllowPlaintext: a.cfg.Environment == config.Development,
+		ServerURL: a.cfg.Server.URL, CAFile: a.cfg.Server.CAFile, IdentityKey: a.key, AllowPlaintext: a.cfg.Environment == config.Development,
 		UserAgent: "machinarchy-agent/" + truncate(a.version, 32),
 		OnDisconnect: func() {
 			a.recorder.ControllerDisconnected()

@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-02 — Client certificate for the identity key (branch ai/p27-agent-client-cert)
+
+- **Implemented:** over TLS the agent presents a self-signed client certificate for its existing Ed25519 identity key, built in memory, when the server asks (ADR-069 section 1 in machinarchy). No configuration, re-enrolment or protocol change; nothing is sent over plaintext or when not asked.
+- **Files:** `internal/transport/{transport,clientcert,clientcert_test,clientcert_gateway_test}.go`, `internal/app/{app,app_test}.go`, `internal/fakecontroller/fakecontroller.go` (`WithRequiredClientCert`), `docs/{protocol,security,runbook}.md`, `CHANGELOG.md`.
+- **Checks run:** `make check` and `make vuln` pass. machinarchy `TestRealAgentBinaryAgainstGateway` with the built agent: plaintext, `optional` and `required` pass. Not run: systemd-analyze (not installed), live Docker/D-Bus, a proxy in front of the gateway.
+- **Not done:** no release; released agents still present no certificate.
+
 ## 2026-12-02 — Disk and interface facts (branch ai/p25-system-facts)
 
 - **Implemented:** `agentv1.SystemFacts` gains optional `disks` and `interfaces` (additive; `ProtocolVersion` unchanged); the Linux agent fills them, omitted in containers. Lists are bounded and trimmed to keep the output within 16 KiB. Why: machinarchy stores host facts (its phase B2).

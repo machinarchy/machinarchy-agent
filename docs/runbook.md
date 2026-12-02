@@ -27,6 +27,7 @@ until the host is re-enrolled. Every other failure exits 1 and is restarted.
 | `registration failed; retrying` / `lease renewal failed; retrying` with `x509` | The controller's certificate is not trusted. There is no way to skip verification. | Install the controller's CA and set `MACHINARCHY_AGENT_SERVER_CA_FILE`, or fix the certificate. |
 | the same with `connection refused`, `Unavailable` or a timeout | The server URL is wrong or the controller's agent gateway is unreachable. | Check `MACHINARCHY_AGENT_SERVER_URL`, DNS, firewall and that the controller serves the agent gateway. |
 | `command stream ended; reopening` with `PermissionDenied` or `Unauthenticated` | The lease is not live yet, or the agent was revoked. | Usually resolves after the next renewal. A revoked agent stops by itself (exit 78). |
+| `Unauthenticated` on every call, including registration, with a controller that requires client certificates | A proxy terminates TLS, or the URL is `http://`, so the controller sees no certificate. | Make the proxy pass TLS through and use `https://`, or have the controller set the requirement back to `optional`. |
 | `command stream ended; reopening` with `ResourceExhausted` | The controller is limiting calls or streams. | Back off is automatic; check the controller's limits if it persists. |
 
 ## Running but unhealthy

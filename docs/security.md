@@ -7,7 +7,7 @@
 | Controller → agent commands | Ed25519 signature by the pinned controller key, kind-bound signing input, addressee and validity-window checks (max 15 min), durable replay ledger, idempotent operation IDs |
 | Agent enrollment | One-time enrollment token plus proof of possession of the agent key. The agent accepts only responses signed by the controller key, so a rogue responder cannot assign an identity. |
 | Agent → controller | Renewals and results are signed by the agent key recorded at enrollment. No bearer lease token exists. |
-| Transport | gRPC over TLS 1.2+ to the controller's agent gateway (https required in production, certificate always verified, optional private CA). The agent holds no broker address or credential; the gateway binds each command stream to the agent key and a live lease. |
+| Transport | gRPC over TLS 1.2+ to the controller's agent gateway (https required in production, certificate always verified, optional private CA). When asked, the agent presents a self-signed client certificate for its identity key; whether one is required is a controller setting. The agent holds no broker address or credential; the gateway binds each command stream to the agent key and a live lease. |
 | Agent → host | Only explicitly enabled capabilities. There is no shell. `systemctl` runs with a fixed argument layout (`--no-ask-password -- <verb> <unit>`), a local allowlist of exact units, the verbs start, stop and restart only, a minimal environment and bounded output. Privilege comes from a host polkit rule, never from the agent. |
 | Local state | One state file: 0600 file, 0700 directory, not a symlink, schema-validated, written atomically with fsync. It contains the agent private key. |
 
