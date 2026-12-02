@@ -7,6 +7,8 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- The agent presents a TLS client certificate for its identity key when the
+  controller asks for one. No configuration or re-enrolment is needed.
 - `system.facts` reports mounted local disks and network interfaces with their
   MAC and IP addresses (Linux, outside containers). The systemd unit now allows
   `AF_NETLINK`; reinstall the unit, or interfaces are not reported.

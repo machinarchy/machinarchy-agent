@@ -24,6 +24,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
@@ -39,8 +40,9 @@ type Controller struct {
 	// it is delivered again.
 	AckWait time.Duration
 
-	tlsConfig *tls.Config
-	addr      string
+	tlsConfig         *tls.Config
+	requireClientCert bool
+	addr              string
 
 	mu            sync.Mutex
 	server        *grpc.Server
@@ -70,6 +72,32 @@ type Option func(*Controller)
 
 // WithTLS serves over TLS with the given configuration.
 func WithTLS(config *tls.Config) Option { return func(c *Controller) { c.tlsConfig = config } }
+
+// WithRequiredClientCert refuses, on every method, a caller whose TLS client
+// certificate does not hold the key of the agent the signed message names, as
+// the controller does under its "required" setting. It needs WithTLS first.
+func WithRequiredClientCert() Option {
+	return func(c *Controller) {
+		c.requireClientCert = true
+		c.tlsConfig = c.tlsConfig.Clone()
+		c.tlsConfig.ClientAuth = tls.RequestClientCert
+	}
+}
+
+// checkClientCert applies WithRequiredClientCert to one call.
+func (c *Controller) checkClientCert(ctx context.Context, agentKey ed25519.PublicKey) error {
+	if !c.requireClientCert {
+		return nil
+	}
+	if p, ok := peer.FromContext(ctx); ok {
+		if info, ok := p.AuthInfo.(credentials.TLSInfo); ok && len(info.State.PeerCertificates) > 0 {
+			if key, ok := info.State.PeerCertificates[0].PublicKey.(ed25519.PublicKey); ok && key.Equal(agentKey) {
+				return nil
+			}
+		}
+	}
+	return status.Error(codes.Unauthenticated, "not authorized")
+}
 
 // WithAddress listens on addr (host:port) instead of a free loopback port.
 func WithAddress(addr string) Option { return func(c *Controller) { c.addr = addr } }
@@ -194,10 +222,13 @@ func (c *Controller) lease() *agentv1.Lease {
 		HeartbeatIntervalMillis: c.Heartbeat.Milliseconds()}
 }
 
-func (c *Controller) register(_ context.Context, in *frame) (*frame, error) {
+func (c *Controller) register(ctx context.Context, in *frame) (*frame, error) {
 	request, err := agentv1.OpenRegisterRequest(in.data)
 	if err != nil {
 		return nil, errInvalid // unauthenticated: no signed answer
+	}
+	if err := c.checkClientCert(ctx, request.AgentPublicKey); err != nil {
+		return nil, err
 	}
 	response := &agentv1.RegisterResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID}
 	if subtle.ConstantTimeCompare([]byte(request.EnrollmentToken), []byte(c.EnrollmentToken)) != 1 {
@@ -218,10 +249,14 @@ func (c *Controller) register(_ context.Context, in *frame) (*frame, error) {
 	return c.seal(agentv1.KindRegisterResponse, response)
 }
 
-func (c *Controller) renew(_ context.Context, in *frame) (*frame, error) {
+func (c *Controller) renew(ctx context.Context, in *frame) (*frame, error) {
 	var request agentv1.RenewRequest
 	if err := agentv1.OpenFromAgent(agentv1.KindRenewRequest, in.data, agentv1.MaxControlMessageBytes, c.keyFor, &request); err != nil {
 		return nil, errInvalid
+	}
+	key, _ := c.keyFor(request.AgentID)
+	if err := c.checkClientCert(ctx, key); err != nil {
+		return nil, err
 	}
 	response := &agentv1.RenewResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID, AgentID: request.AgentID}
 	if c.RevokeRenewals.Load() {
@@ -235,10 +270,14 @@ func (c *Controller) renew(_ context.Context, in *frame) (*frame, error) {
 	return c.seal(agentv1.KindRenewResponse, response)
 }
 
-func (c *Controller) sendResult(_ context.Context, in *frame) (*frame, error) {
+func (c *Controller) sendResult(ctx context.Context, in *frame) (*frame, error) {
 	var result agentv1.Result
 	if err := agentv1.OpenFromAgent(agentv1.KindResult, in.data, agentv1.MaxResultMessageBytes, c.keyFor, &result); err != nil {
 		return nil, status.Error(codes.Unauthenticated, "not authorized")
+	}
+	key, _ := c.keyFor(result.AgentID)
+	if err := c.checkClientCert(ctx, key); err != nil {
+		return nil, err
 	}
 	select {
 	case c.results <- result:
@@ -264,6 +303,10 @@ func (c *Controller) commands(stream grpc.ServerStream) error {
 	}
 	if d := time.Since(request.SentAt); d > agentv1.MaxClockSkew || d < -agentv1.MaxClockSkew {
 		return status.Error(codes.Unauthenticated, "not authorized")
+	}
+	key, _ := c.keyFor(request.AgentID)
+	if err := c.checkClientCert(ctx, key); err != nil {
+		return err
 	}
 	c.mu.Lock()
 	a := c.agents[request.AgentID]

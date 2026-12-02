@@ -39,6 +39,19 @@ Behaviour the agent relies on:
   `ResourceExhausted` (rate or stream limits), `Unavailable`.
 - The agent verifies the controller's TLS certificate (system roots, plus
   `MACHINARCHY_AGENT_SERVER_CA_FILE`). There is no option to skip it.
+- Over TLS the agent offers a client certificate for its identity key (see
+  [Client certificate](#client-certificate)).
+
+## Client certificate
+
+Defined by ADR-069 in the machinarchy repository. When the server asks for a
+client certificate, the agent presents a self-signed one for its **identity
+key** (Ed25519), generated in memory at each start and never written to disk.
+There is no CA; the controller compares only the public key with the agent the
+signed message names, and ignores names and dates. A server that does not ask
+gets none. Message signatures and leases are unchanged, and so is the wire
+format. A proxy in front of the gateway must pass TLS through, or the
+controller sees no certificate.
 
 ## Envelope and signatures
 
