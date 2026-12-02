@@ -14,7 +14,8 @@ contract. It must depend only on the Go standard library. Any wire change must:
 
 ## Product scope
 
-The only capabilities are `runtime.info`, `system.facts`, and opt-in
+The only capabilities are `runtime.info`, `system.facts`, the read-only
+`system.packages` inventory (ADR-0005), and opt-in
 `service.status` / `service.control` for exact local systemd unit allowlists
 (start, stop, restart only). Do not add generic command or script execution,
 package or file management, users, firewall, network or Kubernetes features
@@ -64,3 +65,13 @@ make check
 This runs fmt-check, tidy-check, vet (host, linux/amd64, linux/arm64),
 test-race (including integration tests against an embedded nats-server), lint,
 build and deployment-check. Also run `make vuln` before a release.
+
+<!-- machinarchy-ai-workflow:begin -->
+## AI workflow
+- Roadmap: root `PLAN.md` (local-only: never stage or commit it, or `.plan/`). `/next` executes steps; `/roadmap` creates or refreshes it.
+- One logical step per run. Never start future or unplanned work.
+- Read narrowly: the step's files, their tests, direct dependencies. Prefer `rg` and line ranges over whole files; no repo-wide scans. Listed paths are a starting scope, not a limit when correctness needs more.
+- Never claim a check passed unless it ran and passed. Report checks not run.
+- Never trade correctness, security, or required tests for fewer tokens.
+- Be terse: no restating the task, no file dumps, no narration.
+<!-- machinarchy-ai-workflow:end -->

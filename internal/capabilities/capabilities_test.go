@@ -28,11 +28,11 @@ func fakeSystemctl(t *testing.T, body string) string {
 const showOutput = `printf '%s\n' 'Id=nginx.service' 'LoadState=loaded' 'ActiveState=active' 'SubState=running' 'UnitFileState=enabled' 'Description=nginx'`
 
 func TestRegistryBaselineIsReadOnly(t *testing.T) {
-	registry, err := New(Options{AgentVersion: "1.0.0"})
+	registry, err := New(Options{AgentVersion: "1.0.0", container: func() bool { return false }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{agentv1.CapabilityRuntimeInfo, agentv1.CapabilitySystemFacts}
+	want := []string{agentv1.CapabilityRuntimeInfo, agentv1.CapabilitySystemFacts, agentv1.CapabilitySystemPackages}
 	if got := registry.Names(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
 	}
@@ -92,11 +92,11 @@ func mustLookup(t *testing.T, registry *Registry, name string) Capability {
 }
 
 func TestEmptyInputCapabilitiesRejectFields(t *testing.T) {
-	registry, err := New(Options{AgentVersion: "1"})
+	registry, err := New(Options{AgentVersion: "1", container: func() bool { return false }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{agentv1.CapabilityRuntimeInfo, agentv1.CapabilitySystemFacts} {
+	for _, name := range []string{agentv1.CapabilityRuntimeInfo, agentv1.CapabilitySystemFacts, agentv1.CapabilitySystemPackages} {
 		for _, input := range []string{`{"x":1}`, `[]`, `{} {}`} {
 			_, err := mustLookup(t, registry, name).Execute(context.Background(), json.RawMessage(input))
 			if !IsInvalidInput(err) {
@@ -265,5 +265,15 @@ func TestSystemctlEnvironment(t *testing.T) {
 				t.Errorf("bus address %q passed through", bad)
 			}
 		}
+	}
+}
+
+func TestContainerDoesNotOfferPackages(t *testing.T) {
+	registry, err := New(Options{container: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := registry.Lookup(agentv1.CapabilitySystemPackages); ok {
+		t.Fatal("system.packages offered in a container")
 	}
 }

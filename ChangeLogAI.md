@@ -1,10 +1,27 @@
 # AI Change Log
 
+## 2026-12-03 — Merge `main` (v0.2.1) into the install branch (branch ai/p28-install-sh)
+
+- **Why:** only `ChangeLogAI.md` conflicted; both sides' entries are kept. `CHANGELOG.md` gains the `install.sh` lines the branch lacked.
+- **Checks run:** `make check` (includes the install and release packaging tests and `shellcheck`) and `make vuln` pass; machinarchy `test/e2e` (required, from its `ai/p29-more-facts`) passes against this tree. Not run: `systemd-analyze` (not installed, skipped), a real systemd host, the container install exercise of the entry below, a published release.
+
 ## 2026-12-02 — One-command install: land `install.sh` and fix it (branch ai/p28-install-sh)
 
 - **Implemented:** the 7.2 `install.sh` commit is brought onto current `main`. Fixed: it wrote `MACHINARCHY_AGENT_NAME` from the controller's blob into `agent.env`, which the agent refuses as a removed setting, so it is now dropped; deleting the enrolment token file as instructed made the next start fail, so a missing token file now means no token (an empty, non-private or symlinked file is still refused). `docs/deployment/systemd.md` gives the one-line command and states systemd Linux amd64/arm64 with no distribution tested.
 - **Not done:** no release contains `install.sh` yet.
 - **Checks run:** `make check` passes (`systemd-analyze` not installed, skipped). Controller `test/e2e` against this tree passes. In an Ubuntu 24.04 container with a locally packaged v9.8.7 release, the controller's printed command ran `install.sh` and the packaged installer, and the agent enrolled with a real controller and restarted after the token file was deleted; `systemctl`, `sudo` and the download were stubbed, the gateway was plaintext, and the agent ran outside systemd. Not run: `make vuln`, a real systemd host, a published release, attestation.
+
+## 2026-12-02 — AI workflow instructions (branch ai/p29-more-facts)
+
+- **Docs only:** `AGENTS.md` gains the owner's AI workflow section (local-only `PLAN.md`, one step per run, narrow reads, honest check reporting).
+- **Checks run:** none apply.
+
+## 2026-12-02 — Custom facts and package inventory (branch ai/p29-more-facts)
+
+- **Implemented:** `agentv1.SystemFacts` gains `custom` and `custom_truncated`; new capability `system.packages` with `SystemPackages` and `Package` (additive; `ProtocolVersion` unchanged). Why: machinarchy ADR-070 (its phase B6); recorded here as ADR-0005.
+- **Security:** custom facts are read as data from root-owned files only; packages come from a fixed `dpkg-query` or `rpm` invocation with no input.
+- **Files:** `protocol/agentv1/capabilities.go`, `internal/capabilities/{capabilities,facts,facts_linux,container,customfacts,packages}.go` and tests, `internal/app/app.go`, `AGENTS.md`, `README.md`, `docs/{protocol,runbook,security}.md`, `docs/architecture/decisions/ADR-0005-*.md`, `CHANGELOG.md`.
+- **Checks run:** `make check` and `make vuln` pass. Package listing checked with real dpkg (Debian bookworm) and rpm (Fedora) containers, also as a non-root user on a read-only root; custom facts read from root-owned files there. machinarchy `test/e2e` (required) passes with this agent and its current protocol v0.1.1; its `operationworker`, `agentgateway` and domain tests pass against this protocol. Not run: the agent under the real systemd sandbox, `make systemd-verify` (no systemd-analyze), a controller that asks for `system.packages` (not implemented).
 
 ## 2026-12-02 — Client certificate for the identity key (branch ai/p27-agent-client-cert)
 

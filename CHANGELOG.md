@@ -7,6 +7,17 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- `install.sh` release asset: installs a pinned release after checksum
+  verification and applies the controller's install blob. For systemd Linux
+  amd64/arm64; no distribution tested.
+- A configured enrolment token file that is missing now means no token, so it
+  can be deleted after enrolment.
+- `system.facts` reports custom facts from root-owned
+  `/etc/machinarchy/facts.d/*.facts` files.
+- New read-only capability `system.packages` lists installed dpkg or rpm
+  packages (not offered in containers). With the default 64 KiB output limit a
+  large inventory is truncated; `MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES`
+  raises it.
 - The agent presents a TLS client certificate for its identity key when the
   controller asks for one. No configuration or re-enrolment is needed.
 - `system.facts` reports mounted local disks and network interfaces with their

@@ -4,9 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"log/slog"
+	"maps"
 	"math"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +23,10 @@ const (
 	containerOSRelease = "/run/machinarchy-host/os-release"
 )
 
-func systemFacts(agentVersion string) Capability {
+func systemFacts(agentVersion string, logger *slog.Logger) Capability {
+	if logger == nil {
+		logger = slog.Default()
+	}
 	return Func(func(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
 		if err := requireEmptyObject(input); err != nil {
 			return nil, err
@@ -28,6 +34,12 @@ func systemFacts(agentVersion string) Capability {
 		facts, err := CollectSystemFacts(ctx, agentVersion, time.Now())
 		if err != nil {
 			return nil, err
+		}
+		custom := readCustomFacts(customFactsDir, rootOwned)
+		facts.Custom, facts.CustomTruncated = custom.facts, custom.truncated
+		for _, name := range custom.skipped {
+			// The name only: file content is never logged.
+			logger.Warn("custom facts input left out", "file", name)
 		}
 		return marshalFacts(facts)
 	})
@@ -59,7 +71,8 @@ func CollectSystemFacts(ctx context.Context, agentVersion string, now time.Time)
 }
 
 // marshalFacts encodes facts within maxFactsBytes, which the controller also
-// enforces, by dropping trailing list entries.
+// enforces, by dropping trailing list entries: disks and interfaces first,
+// custom facts (last keys first) when nothing else is left.
 func marshalFacts(facts agentv1.SystemFacts) (json.RawMessage, error) {
 	for {
 		encoded, err := json.Marshal(facts)
@@ -71,6 +84,11 @@ func marshalFacts(facts agentv1.SystemFacts) (json.RawMessage, error) {
 			facts.Disks = facts.Disks[:len(facts.Disks)-1]
 		case len(facts.Interfaces) > 0:
 			facts.Interfaces = facts.Interfaces[:len(facts.Interfaces)-1]
+		case len(facts.Custom) > 0:
+			keys := slices.Sorted(maps.Keys(facts.Custom))
+			facts.Custom = maps.Clone(facts.Custom)
+			delete(facts.Custom, keys[len(keys)-1])
+			facts.CustomTruncated = true
 		default:
 			return encoded, nil
 		}
