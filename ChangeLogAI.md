@@ -1,5 +1,10 @@
 # AI Change Log
 
+## 2026-12-03 — Install test no longer uses the machine's `gh` (branch ai/p28-install-sh)
+
+- **Fixed (test only):** `scripts/test-install.sh` kept `/usr/bin` on the installer's `PATH`, so CI ran the runner's real `gh` and the uninstall case failed attestation verification. The installer now sees only the stubs and the linked tools. `install.sh` is unchanged.
+- **Checks run:** the failure was reproduced in an Ubuntu 24.04 container with a failing `/usr/bin/gh`, and `scripts/test-install.sh` passes there after the fix; `make deployment-check` passes on macOS (`systemd-analyze` not installed, skipped). Not run: the rest of `make check` (no Go change), CI.
+
 ## 2026-12-03 — Merge `main` (v0.2.1) into the install branch (branch ai/p28-install-sh)
 
 - **Why:** only `ChangeLogAI.md` conflicted; both sides' entries are kept. `CHANGELOG.md` gains the `install.sh` lines the branch lacked.

@@ -96,11 +96,14 @@ printf '#!/bin/sh\n[ "$1" = "-u" ] && echo 0 || /usr/bin/id "$@"\n' >"${stubs}/i
 printf '#!/bin/sh\nif [ "$1" = "-m" ]; then echo "${STUB_ARCH:-x86_64}"; else echo Linux; fi\n' >"${stubs}/uname"
 printf '#!/bin/sh\nexit 0\n' >"${stubs}/systemctl"
 chmod +x "${stubs}"/*
-# Hosts without sha256sum in /usr/bin (for example macOS with coreutils) still need it on the restricted PATH.
-PATH="${stubs}:/usr/bin:/bin" command -v sha256sum >/dev/null || ln -s "$(command -v sha256sum)" "${stubs}/sha256sum"
+# The installer sees only the stubs and the tools linked here, so a real gh on
+# this machine (CI runners ship one in /usr/bin) is never used.
+tools="${tmp}/tools"; mkdir "${tools}"
+for t in base64 basename bash cat chmod chown cp grep gzip head mktemp mv rm sha256sum tar tr wc; do
+  ln -s "$(command -v "${t}")" "${tools}/${t}"
+done
 export STUB_LOG="${tmp}/log" FIXTURE="${fixture}"
-# Keep the PATH minimal so a real gh on this machine is not used.
-run() { PATH="${stubs}:/usr/bin:/bin" bash "${repo_root}/scripts/install.sh" "$@"; }
+run() { PATH="${stubs}:${tools}" bash "${repo_root}/scripts/install.sh" "$@"; }
 : >"${STUB_LOG}"
 
 expect_fail "pass --version" run --blob-file "${tmp}/good.blob"
