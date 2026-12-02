@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-02 — Disk and interface facts (branch ai/p25-system-facts)
+
+- **Implemented:** `agentv1.SystemFacts` gains optional `disks` and `interfaces` (additive; `ProtocolVersion` unchanged); the Linux agent fills them, omitted in containers. Lists are bounded and trimmed to keep the output within 16 KiB. Why: machinarchy stores host facts (its phase B2).
+- **Security:** the systemd unit's `RestrictAddressFamilies` now includes `AF_NETLINK` (owner decision), needed to list interfaces. MAC and IP addresses are now reported to the controller.
+- **Files:** `protocol/agentv1/capabilities.go`, `internal/capabilities/facts{,_linux,_inventory,_inventory_test}.go`, `deployments/systemd/machinarchy-agent.service`, `docs/protocol.md`, `README.md`, `CHANGELOG.md`.
+- **Checks run:** `make check` and `make systemd-verify` pass; the Linux test binary of `internal/capabilities` passes in a container, where a temporary test also listed real disks and interfaces (that run led to skipping idle tunnel devices); machinarchy `internal/operationworker` and `internal/agentgateway` tests pass against this protocol. Not run: the agent under the real systemd sandbox on a Linux host (so `AF_NETLINK` is not confirmed there), a real agent against a controller, `make vuln`.
+
 ## 2026-11-27 — Automatic `protocol/v*` tags (branch ai/protocol-auto-tag)
 
 - **Implemented:** `.github/workflows/protocol-tag.yml` tags the protocol module with the next patch version (`protocol/v0.1.0` first) on pushes to `main` that change `protocol/`, after running the protocol race tests; skips commits that already carry a protocol tag. Documented in `.github/WORKFLOWS.md`. Why: machinarchy's CLI release built against agent `main` (audit F-22); it now resolves the newest protocol tag.

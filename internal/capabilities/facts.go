@@ -29,7 +29,7 @@ func systemFacts(agentVersion string) Capability {
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(facts)
+		return marshalFacts(facts)
 	})
 }
 
@@ -56,6 +56,25 @@ func CollectSystemFacts(ctx context.Context, agentVersion string, now time.Time)
 		return agentv1.SystemFacts{}, err
 	}
 	return facts, nil
+}
+
+// marshalFacts encodes facts within maxFactsBytes, which the controller also
+// enforces, by dropping trailing list entries.
+func marshalFacts(facts agentv1.SystemFacts) (json.RawMessage, error) {
+	for {
+		encoded, err := json.Marshal(facts)
+		if err != nil || len(encoded) <= maxFactsBytes {
+			return encoded, err
+		}
+		switch {
+		case len(facts.Disks) > 0 && len(facts.Disks) >= len(facts.Interfaces):
+			facts.Disks = facts.Disks[:len(facts.Disks)-1]
+		case len(facts.Interfaces) > 0:
+			facts.Interfaces = facts.Interfaces[:len(facts.Interfaces)-1]
+		default:
+			return encoded, nil
+		}
+	}
 }
 
 func sanitize(value string, maxLength int) string {

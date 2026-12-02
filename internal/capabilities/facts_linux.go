@@ -4,6 +4,7 @@ package capabilities
 
 import (
 	"io"
+	"net"
 	"os"
 	"strings"
 	"syscall"
@@ -33,21 +34,43 @@ func collectPlatformFacts(facts *agentv1.SystemFacts) {
 	if data, ok := readSmallFile("/proc/uptime"); ok {
 		facts.UptimeSeconds = parseUptime(data)
 	}
+	// Inside a container, mounts and interfaces describe the container.
 	if !container {
 		facts.RootFS = rootFilesystem()
+		if data, ok := readSmallFile("/proc/self/mounts"); ok {
+			facts.Disks = diskFacts(parseMounts(data), statCapacity)
+		}
+		facts.Interfaces = networkInterfaces()
 	}
 }
 
 func rootFilesystem() *agentv1.CapacityFacts {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs("/", &stat); err != nil || stat.Bsize <= 0 {
+	capacity, ok := statCapacity("/")
+	if !ok {
 		return nil
+	}
+	return &capacity
+}
+
+func statCapacity(path string) (agentv1.CapacityFacts, bool) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil || stat.Bsize <= 0 {
+		return agentv1.CapacityFacts{}, false
 	}
 	blockSize := uint64(stat.Bsize)
 	if stat.Blocks == 0 || stat.Blocks > ^uint64(0)/blockSize || stat.Bavail > stat.Blocks {
+		return agentv1.CapacityFacts{}, false
+	}
+	return agentv1.CapacityFacts{TotalBytes: stat.Blocks * blockSize, AvailableBytes: stat.Bavail * blockSize}, true
+}
+
+// networkInterfaces needs AF_NETLINK; without it the list is omitted.
+func networkInterfaces() []agentv1.InterfaceFacts {
+	interfaces, err := net.Interfaces()
+	if err != nil {
 		return nil
 	}
-	return &agentv1.CapacityFacts{TotalBytes: stat.Blocks * blockSize, AvailableBytes: stat.Bavail * blockSize}
+	return interfaceFacts(interfaces, func(i net.Interface) ([]net.Addr, error) { return i.Addrs() })
 }
 
 func readSmallFile(path string) ([]byte, bool) {
