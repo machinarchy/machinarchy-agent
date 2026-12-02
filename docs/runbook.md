@@ -54,6 +54,20 @@ signals over time (`docs/configuration.md#metrics`).
   not enabled on this host (`service.*` need explicit opt-in and an
   allowlist).
 
+## Custom facts
+
+Put `key=value` lines in `/etc/machinarchy/facts.d/<name>.facts`, owned by
+root, mode 0644, in a root-owned directory that only root can write. They are
+reported by `system.facts`. Do not put secrets in them.
+
+- Keys: `[a-z0-9_.-]`, starting and ending with a letter or digit, at most 50
+  bytes. Values: 1 to 128 bytes, no quoting or escapes.
+- Files are read in name order and a later key wins. Blank lines and `#` lines
+  are ignored.
+- Limits: 16 files, 8 KiB per file, 32 facts.
+- A warning `custom facts input left out` names a file (or the directory) with
+  input that was invalid, untrusted or over a limit.
+
 ## Controller signing-key rotation
 
 The controller signs everything it sends; agents pin its public key. To

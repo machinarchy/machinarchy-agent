@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"sort"
 
@@ -43,6 +44,14 @@ type Options struct {
 	AgentVersion   string
 	Services       ServiceOptions
 	ServiceEnabled bool
+	// MaxOutputBytes is the agent's output limit; system.packages trims its
+	// list to fit. Zero means the protocol bound only.
+	MaxOutputBytes int
+	// Logger receives warnings about skipped host input; nil uses the default.
+	Logger *slog.Logger
+
+	// container overrides container detection in tests.
+	container func() bool
 }
 
 // Registry is an immutable set of named capabilities.
@@ -50,11 +59,20 @@ type Registry struct {
 	capabilities map[string]Capability
 }
 
-// New builds the registry: runtime.info and system.facts always, and
-// service.status / service.control only when enabled by local policy.
+// New builds the registry: runtime.info and system.facts always,
+// system.packages outside containers (ADR-0005), and service.status /
+// service.control only when enabled by local policy.
 func New(options Options) (*Registry, error) {
 	capabilities := map[string]Capability{
-		agentv1.CapabilitySystemFacts: systemFacts(options.AgentVersion),
+		agentv1.CapabilitySystemFacts: systemFacts(options.AgentVersion, options.Logger),
+	}
+	container := options.container
+	if container == nil {
+		container = inContainer
+	}
+	// In a container the list would describe the image, not the host.
+	if !container() {
+		capabilities[agentv1.CapabilitySystemPackages] = systemPackages(hostPackageSource(), options.MaxOutputBytes)
 	}
 	if options.ServiceEnabled {
 		status, control, err := newServiceCapabilities(options.Services)

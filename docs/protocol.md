@@ -112,6 +112,7 @@ before sending, so a faulty KMS cannot emit messages agents reject.
 |---|---|---|---|
 | `runtime.info` | `{}` | `RuntimeInfo` | always |
 | `system.facts` | `{}` | `SystemFacts` | always |
+| `system.packages` | `{}` | `SystemPackages` | always, except in containers |
 | `service.status` | `ServiceStatusRequest` | `ServiceStatus` | `MACHINARCHY_AGENT_SERVICE_MANAGEMENT_ENABLED` + allowlist |
 | `service.control` | `ServiceControlRequest` (`start`, `stop` or `restart`) | `ServiceControlResponse` | additionally `MACHINARCHY_AGENT_SERVICE_CONTROL_ENABLED` |
 
@@ -122,6 +123,19 @@ Disks are local disk-backed filesystems, one per device (no network or FUSE
 mounts). Interfaces leave out loopback, container and bridge devices, devices
 that are down and have no MAC, and link-local addresses, and need `AF_NETLINK`. Older controllers ignore both
 fields, so `ProtocolVersion` is unchanged.
+
+`SystemFacts.custom` holds the operator's static facts from
+`/etc/machinarchy/facts.d/*.facts` (see the runbook), bounded by
+`MaxCustomFacts`, `MaxCustomFactKey` and `MaxCustomFactValue`.
+`custom_truncated` is set when any input was left out. They are the last to be
+dropped for the 16 KiB bound. Older controllers ignore both fields.
+
+`SystemPackages` lists installed packages from `dpkg` or `rpm`, sorted, within
+`MaxPackages`, `MaxPackagesOutput` and the agent's own output limit
+(`MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES`, 64 KiB by default); `truncated`
+is set when any package was left out. The call fails when neither manager is
+available or none lists a package. A controller must check that an agent lists
+`system.packages` before asking; older agents do not.
 
 There is no generic command or script execution.
 
