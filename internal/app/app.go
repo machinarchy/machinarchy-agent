@@ -73,7 +73,10 @@ func New(cfg config.Config, version string, logger *slog.Logger, recorder *metri
 	if err != nil {
 		return nil, fmt.Errorf("open agent state: %w", err)
 	}
-	registry, err := capabilities.New(capabilities.Options{AgentVersion: version, ServiceEnabled: cfg.ServiceEnabled, Services: cfg.Services})
+	registry, err := capabilities.New(capabilities.Options{
+		AgentVersion: version, ServiceEnabled: cfg.ServiceEnabled, Services: cfg.Services,
+		MaxOutputBytes: cfg.MaxOutputBytes, Logger: logger,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("initialize capabilities: %w", err)
 	}

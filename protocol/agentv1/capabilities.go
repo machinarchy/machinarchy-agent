@@ -12,6 +12,7 @@ const (
 	CapabilitySystemFacts    = "system.facts"
 	CapabilityServiceStatus  = "service.status"
 	CapabilityServiceControl = "service.control"
+	CapabilitySystemPackages = "system.packages"
 )
 
 // ValidCapabilityName reports whether name is syntactically valid
@@ -56,6 +57,13 @@ type SystemFacts struct {
 	// Interfaces are the network interfaces without loopback and container or
 	// bridge plumbing, at most MaxFactInterfaces.
 	Interfaces []InterfaceFacts `json:"interfaces,omitempty"`
+	// Custom are the operator's static facts, at most MaxCustomFacts. A key is
+	// at most MaxCustomFactKey bytes of [a-z0-9_.-] and starts and ends with a
+	// letter or digit; a value is 1 to MaxCustomFactValue bytes of UTF-8
+	// without control characters.
+	Custom map[string]string `json:"custom,omitempty"`
+	// CustomTruncated reports that some custom input was left out.
+	CustomTruncated bool `json:"custom_truncated,omitempty"`
 }
 
 // Bounds of the SystemFacts lists. An agent may report fewer entries to keep
@@ -64,6 +72,50 @@ const (
 	MaxFactDisks      = 16
 	MaxFactInterfaces = 16
 	MaxFactAddresses  = 8 // per interface
+	MaxCustomFacts    = 32
+)
+
+// Byte bounds of one custom fact.
+const (
+	MaxCustomFactKey   = 50
+	MaxCustomFactValue = 128
+)
+
+// SystemPackages is the output of system.packages (input: {}). It lists the
+// installed packages, sorted by name, version and architecture; one name may
+// appear more than once.
+type SystemPackages struct {
+	CollectedAt time.Time `json:"collected_at"`
+	// Manager is PackageManagerDpkg or PackageManagerRPM.
+	Manager  string    `json:"manager"`
+	Packages []Package `json:"packages"`
+	// Truncated reports that at least one installed package was left out.
+	Truncated bool `json:"truncated"`
+}
+
+// Package is one installed package.
+type Package struct {
+	Name string `json:"name"`
+	// Version is the manager's version string, "epoch:version-release" when an
+	// rpm package has an epoch.
+	Version      string `json:"version"`
+	Architecture string `json:"architecture,omitempty"`
+}
+
+// Package managers.
+const (
+	PackageManagerDpkg = "dpkg"
+	PackageManagerRPM  = "rpm"
+)
+
+// Bounds of SystemPackages. MaxPackagesOutput bounds the encoded output; an
+// agent with a lower output limit reports fewer packages.
+const (
+	MaxPackages            = 5000
+	MaxPackagesOutput      = 200 << 10
+	MaxPackageName         = 128
+	MaxPackageVersion      = 128
+	MaxPackageArchitecture = 32
 )
 
 // DiskFacts describes one mounted filesystem.

@@ -14,7 +14,8 @@ contract. It must depend only on the Go standard library. Any wire change must:
 
 ## Product scope
 
-The only capabilities are `runtime.info`, `system.facts`, and opt-in
+The only capabilities are `runtime.info`, `system.facts`, the read-only
+`system.packages` inventory (ADR-0005), and opt-in
 `service.status` / `service.control` for exact local systemd unit allowlists
 (start, stop, restart only). Do not add generic command or script execution,
 package or file management, users, firewall, network or Kubernetes features

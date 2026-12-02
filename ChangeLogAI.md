@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-02 — Custom facts and package inventory (branch ai/p29-more-facts)
+
+- **Implemented:** `agentv1.SystemFacts` gains `custom` and `custom_truncated`; new capability `system.packages` with `SystemPackages` and `Package` (additive; `ProtocolVersion` unchanged). Why: machinarchy ADR-070 (its phase B6); recorded here as ADR-0005.
+- **Security:** custom facts are read as data from root-owned files only; packages come from a fixed `dpkg-query` or `rpm` invocation with no input.
+- **Files:** `protocol/agentv1/capabilities.go`, `internal/capabilities/{capabilities,facts,facts_linux,container,customfacts,packages}.go` and tests, `internal/app/app.go`, `AGENTS.md`, `README.md`, `docs/{protocol,runbook,security}.md`, `docs/architecture/decisions/ADR-0005-*.md`, `CHANGELOG.md`.
+- **Checks run:** `make check` and `make vuln` pass. Package listing checked with real dpkg (Debian bookworm) and rpm (Fedora) containers, also as a non-root user on a read-only root; custom facts read from root-owned files there. machinarchy `test/e2e` (required) passes with this agent and its current protocol v0.1.1; its `operationworker`, `agentgateway` and domain tests pass against this protocol. Not run: the agent under the real systemd sandbox, `make systemd-verify` (no systemd-analyze), a controller that asks for `system.packages` (not implemented).
+
 ## 2026-12-02 — Client certificate for the identity key (branch ai/p27-agent-client-cert)
 
 - **Implemented:** over TLS the agent presents a self-signed client certificate for its existing Ed25519 identity key, built in memory, when the server asks (ADR-069 section 1 in machinarchy). No configuration, re-enrolment or protocol change; nothing is sent over plaintext or when not asked.
