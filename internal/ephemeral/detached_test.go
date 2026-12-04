@@ -607,3 +607,32 @@ func TestStatusReplyIsBounded(t *testing.T) {
 		t.Fatalf("%d bytes of stdout, %d encoded", len(reply.Stdout.Data), len(encoded))
 	}
 }
+
+// A configured absolute root holds everything, beside the old runner's ops/.
+func TestCustomStateRoot(t *testing.T) {
+	home := setHome(t)
+	// TempDir may hold characters a state root may not.
+	root, err := os.MkdirTemp("/tmp", "mx-root-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	runner := filepath.Join(root, "ops", "op-1", "target-1")
+	if err := os.MkdirAll(runner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	custom := func(e *executor) { e.StateRoot = root }
+	launched := send(t, seal(t, detached("true")), custom)
+	if launched.Refusal != nil || launched.Existing {
+		t.Fatalf("launch = %+v (%+v)", launched, launched.Refusal)
+	}
+	eventually(t, "the exit", func() bool {
+		return send(t, seal(t, newRequest(agentv1.ExecActionStatus)), custom).State == agentv1.ExecStateExited
+	})
+	if !exists(filepath.Join(root, "exec", "ops", "op-1", "target-1", fileExit)) || exists(filepath.Join(home, ".local")) {
+		t.Fatal("state is not under the configured root only")
+	}
+	if entries, err := os.ReadDir(runner); err != nil || len(entries) != 0 {
+		t.Fatalf("the runner's directory changed: %v, %v", entries, err)
+	}
+}

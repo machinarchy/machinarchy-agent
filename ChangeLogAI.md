@@ -1,5 +1,10 @@
 # AI Change Log
 
+## 2026-12-04 — Roadmap 44.1 final checks; custom state root test (branch ai/p44-exec-stdio)
+
+- **Files:** `internal/ephemeral/detached_test.go`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed, skipped; the unit is unchanged), `cd protocol && go test ./...` passes, `make vuln` finds nothing, `FuzzOpenExecInput` and `FuzzParseExecReply` run 30 s each without a failure. Not run: arm64 execution, a remote host, a published release, CI.
+
 ## 2026-12-04 — Ephemeral mode documentation (branch ai/p44-exec-stdio)
 
 - **Docs only:** what the signature does and does not protect, local state and logs, runbook entries, the flags.
