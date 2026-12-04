@@ -18,6 +18,9 @@ done
 for arch in amd64 arm64; do
   archive="${tmp_dir}/dist/machinarchy-agent_v9.8.7_linux_${arch}.tar.gz"
   [[ -s "${archive}" ]]
+  binary="${tmp_dir}/dist/machinarchy-agent_v9.8.7_linux_${arch}"
+  [[ -x "${binary}" ]]
+  grep -q "fixture-${arch}" "${binary}"
   listing="$(tar -tzf "${archive}")"
   for required in \
     "machinarchy-agent_v9.8.7_linux_${arch}/machinarchy-agent" \
@@ -45,7 +48,7 @@ done
 (
   cd "${tmp_dir}/dist"
   sha256sum --check checksums.txt
-  [[ "$(wc -l < checksums.txt)" -eq 2 ]]
+  [[ "$(wc -l < checksums.txt)" -eq 4 ]]
 )
 
 for script in install-systemd.sh uninstall-systemd.sh rollback-systemd.sh package-release.sh; do

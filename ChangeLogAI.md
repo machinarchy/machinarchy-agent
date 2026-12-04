@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-04 — Releases carry bare Linux binaries (branch ai/p44-exec-stdio)
+
+- **Why:** machinarchy ADR-075 §2 ships the executor binary, not the install archive. `package-release.sh` writes `machinarchy-agent_<tag>_linux_{amd64,arm64}`, adds them to `checksums.txt`; `release.yml` uploads and attests them. The protocol tag is left to `protocol-tag.yml` or the owner.
+- **Files:** `scripts/{package-release.sh,test-release-package.sh}`, `.github/workflows/release.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** `scripts/test-release-package.sh` passes; a local build packaged with the script gave two statically linked ELF binaries (x86-64, aarch64) listed in `checksums.txt`; the amd64 one ran `--version` in Alpine. Not run: the GitHub release workflow, arm64 execution.
+
 ## 2026-12-04 — Detached runs (branch ai/p44-exec-stdio)
 
 - **Why:** roadmap 44.1, ADR-0006 §6–§7. `status`, `cancel`, `cleanup` and detached `launch`, a self-re-exec supervisor (`exec --supervise DIR`, internal), `systemd-run`, `systemd-run --user` or `setsid`, adoption, sweep, `lost`.

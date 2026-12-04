@@ -76,7 +76,7 @@ jobs:
           target-branch: ${{ github.ref_name }}
 
   publish-assets:
-    name: Build, package and upload the Linux archives
+    name: Build, package and upload the Linux archives and binaries
     runs-on: ubuntu-24.04
     needs: release
     if: >-
@@ -149,7 +149,7 @@ jobs:
           done
           echo "BUILD_TIME=${BUILD_TIME}" >> "${GITHUB_ENV}"
 
-      - name: Create versioned release archives
+      - name: Create versioned release archives and binaries
         env:
           RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}
           RELEASE_SHA: ${{ needs.release.outputs.release_sha }}
@@ -166,7 +166,7 @@ jobs:
           bash -n dist/install.sh
           (cd dist && sha256sum install.sh >> checksums.txt)
 
-      - name: Upload archives and checksums
+      - name: Upload archives, binaries and checksums
         env:
           GH_TOKEN: ${{ secrets.MY_GITHUB_TOKEN }}
           TAG: ${{ needs.release.outputs.new_release_tag }}
@@ -176,12 +176,14 @@ jobs:
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
             "dist/machinarchy-agent_${TAG}_linux_amd64.tar.gz" \
             "dist/machinarchy-agent_${TAG}_linux_arm64.tar.gz" \
+            "dist/machinarchy-agent_${TAG}_linux_amd64" \
+            "dist/machinarchy-agent_${TAG}_linux_arm64" \
             dist/install.sh \
             dist/checksums.txt
 
-      - name: Attest release archives
+      - name: Attest release archives and binaries
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            dist/machinarchy-agent_*.tar.gz
+            dist/machinarchy-agent_*
             dist/install.sh

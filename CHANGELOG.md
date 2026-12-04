@@ -14,8 +14,16 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
-- Protocol: the `exec.request` envelope kind and reply format of ephemeral mode
-  (ADR-0006), additive; `ProtocolVersion` stays 1.
+- Ephemeral mode `machinarchy-agent exec --stdio` (ADR-0006), Linux
+  amd64/arm64: one signed request on stdin, one reply on stdout, no enrolment,
+  configuration or broker. `exec.run` (argv, no shell added), attached or
+  detached with `status`, `cancel` and `cleanup`, and `system.facts`. The
+  resident agent refuses `exec.run`. A program run this way has the login
+  user's privileges.
+- Protocol: the `exec.request` envelope kind and reply format of ephemeral mode,
+  additive; `ProtocolVersion` stays 1.
+- Releases also publish the bare static binaries
+  `machinarchy-agent_<version>_linux_{amd64,arm64}`, listed in `checksums.txt`.
 - `install.sh` release asset: installs a pinned release after checksum
   verification and applies the controller's install blob. For systemd Linux
   amd64/arm64; no distribution tested.
