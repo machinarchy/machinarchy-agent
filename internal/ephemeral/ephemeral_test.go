@@ -511,16 +511,19 @@ func TestLedgerIsPrunedAndBounded(t *testing.T) {
 func TestStateIsOwnerOnlyAndLogHasNoArguments(t *testing.T) {
 	home := setHome(t)
 	root := filepath.Join(home, ".local", "state", "machinarchy")
-	// A directory left too open is closed.
+	// Others lose write access to a root left too open; what is below is 0700.
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(root, 0o755); err != nil {
+	if err := os.Chmod(root, 0o775); err != nil {
 		t.Fatal(err)
 	}
 	wantExit(t, send(t, seal(t, execRequest("echo", "secret-argument"))), 0)
 	wantExit(t, send(t, seal(t, execRequest("false"))), 1)
-	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+	if info, err := os.Stat(root); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("root = %v, %v", info.Mode(), err)
+	}
+	err := filepath.Walk(filepath.Join(root, "exec"), func(path string, info os.FileInfo, err error) error {
 		if err == nil && info.Mode().Perm()&0o077 != 0 {
 			t.Errorf("%s has mode %v", path, info.Mode())
 		}
@@ -553,4 +556,35 @@ func TestStateSubdirectoryMustNotBeASymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantRefusal(t, "symlink", send(t, seal(t, execRequest("true"))), agentv1.RefusalUnavailable)
+}
+
+func TestSharedStateRootIsRefusedUnchanged(t *testing.T) {
+	setHome(t)
+	shared := filepath.Join(os.Getenv("HOME"), "shared")
+	if err := os.Mkdir(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o777|os.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openStateDir(shared); err == nil {
+		t.Fatal("a shared directory was accepted")
+	}
+	if info, err := os.Stat(shared); err != nil || info.Mode().Perm() != 0o777 {
+		t.Fatalf("mode = %v, %v", info.Mode(), err)
+	}
+}
+
+// Output written before a cancel is not lost to it.
+func TestCancelKeepsOutput(t *testing.T) {
+	setHome(t)
+	for range 5 {
+		stop := make(chan struct{})
+		time.AfterFunc(200*time.Millisecond, func() { close(stop) })
+		reply := send(t, seal(t, execRequest("sh", "-c", "head -c 100000 /dev/zero; exec sleep 30")),
+			func(e *executor) { e.Stop = stop })
+		if !reply.Cancelled || reply.Stdout.Size != 100000 {
+			t.Fatalf("cancelled %v, %d bytes", reply.Cancelled, reply.Stdout.Size)
+		}
+	}
 }

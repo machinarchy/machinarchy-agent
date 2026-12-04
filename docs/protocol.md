@@ -157,7 +157,10 @@ machinarchy-agent exec --stdio --host-id HOST_ID [--state-root /absolute/dir]
 
 `--host-id` is the host the request must be addressed to. `--state-root`
 defaults to `~/.local/state/machinarchy`; it must match
-`/[A-Za-z0-9._/-]{0,255}` and not contain `..`. Nothing else goes on the
+`/[A-Za-z0-9._/-]{0,255}` and not contain `..`. The directory must be owned by
+the login user; group and other write access is removed, and a sticky (shared)
+directory is refused. Executor state is in its `exec/` subdirectory (mode
+`0700`); the old runner's `ops/` is never read or changed. Nothing else goes on the
 command line. `machinarchy-agent --version` prints the executor version and
 `protocol vN`.
 

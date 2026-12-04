@@ -95,7 +95,7 @@ func startFailure(stderr io.Writer, err error) result {
 		code, reason = exitNotFound, "not found"
 	}
 	// argv is not repeated: the caller knows what it asked for.
-	_, _ = io.WriteString(stderr, "machinarchy-agent: program "+reason+"\n")
+	_, _ = io.WriteString(stderr, "machinarchy-agent: program "+reason+"\n") //nolint:errcheck // best effort message in the program output
 	return result{exitCode: code}
 }
 
@@ -128,7 +128,7 @@ func runProgram(p program) result {
 		readers, writers = append(readers, reader), append(writers, writer)
 		pipes++
 		go func() {
-			_, _ = io.Copy(target, reader)
+			_, _ = io.Copy(target, reader) //nolint:errcheck // closing the pipe ends the copy
 			copied <- struct{}{}
 		}()
 		return writer, nil
@@ -160,7 +160,7 @@ func runProgram(p program) result {
 	}
 	exited := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
+		_ = cmd.Wait() //nolint:errcheck // the exit status is read elsewhere or not needed
 		close(exited)
 	}()
 	var out result
@@ -179,19 +179,25 @@ func runProgram(p program) result {
 		terminate(group, p.killGrace)
 	}
 	<-exited
-	drain := time.After(drainWait)
-	for range pipes {
+	drain, stopping := time.After(drainWait), p.stop
+	if out.cancelled {
+		stopping = nil // already acted on
+	}
+	for pipes > 0 {
 		select {
 		case <-copied:
-			continue
-		case <-drain:
-		case <-p.stop:
+			pipes--
+		case <-stopping:
+			stopping = nil
 			terminate(group, p.killGrace)
+		case <-drain:
+			closeAll(readers) // unblocks the copies
 		}
-		closeAll(readers) // unblocks the copies
-		<-copied
 	}
 	out.exitCode = exitNotExecutable
+	if cmd.ProcessState == nil {
+		return out
+	}
 	if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok {
 		if status.Signaled() {
 			out.exitCode = exitSignalBase + int(status.Signal())
@@ -208,14 +214,14 @@ func terminate(group int, grace time.Duration) {
 	if group <= 1 {
 		return
 	}
-	_ = syscall.Kill(-group, syscall.SIGTERM)
+	_ = syscall.Kill(-group, syscall.SIGTERM) //nolint:errcheck // the group may be gone already
 	deadline := time.After(grace)
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {
 		case <-deadline:
-			_ = syscall.Kill(-group, syscall.SIGKILL)
+			_ = syscall.Kill(-group, syscall.SIGKILL) //nolint:errcheck // the group may be gone already
 			return
 		case <-tick.C:
 			if errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) {

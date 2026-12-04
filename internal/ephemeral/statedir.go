@@ -45,40 +45,57 @@ func openStateDir(root string) (*stateDir, error) {
 		}
 		root = filepath.Join(home, ".local", "state", "machinarchy")
 	}
-	if err := privateDir(root, true); err != nil {
+	if err := stateRoot(root); err != nil {
 		return nil, err
 	}
 	dir := &stateDir{path: filepath.Join(root, "exec")}
 	for _, path := range []string{dir.path, dir.ledgerDir(), dir.opsDir()} {
-		if err := privateDir(path, false); err != nil {
+		if err := privateDir(path); err != nil {
 			return nil, err
 		}
 	}
 	return dir, nil
 }
 
-// privateDir makes path a directory of this user with mode 0700. A symlink is
-// followed only for the configured root itself.
-func privateDir(path string, follow bool) error {
-	if err := os.MkdirAll(path, 0o700); err != nil {
-		return fmt.Errorf("create state directory: %w", err)
-	}
-	stat := os.Lstat
-	if follow {
-		stat = os.Stat
+// ownDir creates path if needed and returns it when it is a directory of this
+// user.
+func ownDir(path string, stat func(string) (os.FileInfo, error)) (os.FileInfo, error) {
+	if err := os.MkdirAll(path, 0o700); err != nil { //nolint:gosec // G703: the root argument is validated
+		return nil, fmt.Errorf("create state directory: %w", err)
 	}
 	info, err := stat(path)
 	if err != nil {
-		return fmt.Errorf("inspect state directory: %w", err)
+		return nil, fmt.Errorf("inspect state directory: %w", err)
 	}
 	owner, ok := info.Sys().(*syscall.Stat_t)
 	if !info.IsDir() || !ok || int(owner.Uid) != os.Geteuid() {
-		return errors.New("state directory is not a directory owned by this user")
+		return nil, errors.New("state directory is not a directory owned by this user")
 	}
-	if info.Mode().Perm() != 0o700 {
-		if err := os.Chmod(path, 0o700); err != nil { //nolint:gosec // G302: a directory needs its x bit
-			return fmt.Errorf("restrict state directory: %w", err)
-		}
+	return info, nil
+}
+
+// stateRoot checks the configured root, which may hold other things: only
+// write access of others is taken away. A shared (sticky) directory is refused
+// rather than changed.
+func stateRoot(path string) error {
+	info, err := ownDir(path, os.Stat)
+	if err != nil || info.Mode().Perm()&0o022 == 0 {
+		return err
+	}
+	if info.Mode()&os.ModeSticky != 0 {
+		return errors.New("state root is a shared directory")
+	}
+	return os.Chmod(path, info.Mode().Perm()&^0o022) //nolint:gosec // G302, G703: only removes write bits on a validated directory
+}
+
+// privateDir makes path a real directory of this user with mode 0700.
+func privateDir(path string) error {
+	info, err := ownDir(path, os.Lstat)
+	if err != nil || info.Mode().Perm() == 0o700 {
+		return err
+	}
+	if err := os.Chmod(path, 0o700); err != nil { //nolint:gosec // G302: a directory needs its x bit
+		return fmt.Errorf("restrict state directory: %w", err)
 	}
 	return nil
 }
@@ -212,7 +229,7 @@ func (d *stateDir) logTask(at time.Time, task, operationID, result string) {
 	}
 	defer func() { _ = lock.Close() }()
 	if info, err := os.Lstat(path); err == nil && info.Size() >= maxTaskLogBytes {
-		_ = os.Rename(path, path+".1")
+		_ = os.Rename(path, path+".1") //nolint:errcheck // a failed rotation only leaves a longer log
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600) //nolint:gosec // G304: validated state paths
 	if err != nil {

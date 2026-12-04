@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-04 — Detached runs (branch ai/p44-exec-stdio)
+
+- **Why:** roadmap 44.1, ADR-0006 §6–§7. `status`, `cancel`, `cleanup` and detached `launch`, a self-re-exec supervisor (`exec --supervise DIR`, internal), `systemd-run`, `systemd-run --user` or `setsid`, adoption, sweep, `lost`.
+- **Differences from `runner.sh`:** liveness is a `flock` held by the supervisor, not a pid and command line; the spec (argv and environment) is deleted when the supervisor takes it; `cancel` of a `lost` run signals a surviving program only when boot ID and process start time still match; sweep uses each target's own retention and leaves newer formats; a configured state root is not `chmod 700`ed (only write bits of others are removed, a sticky directory is refused).
+- **Fixed in review:** output could be cut short after a cancel.
+- **Files:** `internal/ephemeral/*`, `cmd/machinarchy-agent/exec.go`, `docs/protocol.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/ephemeral ./cmd/...` on macOS and in a Linux amd64 container (root and uid 1000); `make lint`, also with `GOOS=linux`. In a throwaway privileged Debian 12 (systemd 252) container with the built binary: system manager, no lingering (`setsid`) and lingering (user manager), each with exit, cancel, timeout, killed supervisor and cleanup, 31 of 31 pass. With OpenSSH 10.3 on loopback: killing the client stops an attached run; a detached run survives the session. Not run: arm64 (vet only), a real remote host.
+
 ## 2026-12-04 — `exec --stdio`: attached runs, `system.facts`, replay ledger (branch ai/p44-exec-stdio)
 
 - **Why:** roadmap 44.1, ADR-0006. New package `internal/ephemeral`; `capabilities.NewEphemeral` offers only `system.facts`, and `exec.run` is run by the new package alone, which the resident agent does not import. Detached runs, status, cancel and cleanup answer `unavailable` until the next commit.

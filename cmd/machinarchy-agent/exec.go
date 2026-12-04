@@ -19,10 +19,14 @@ func runExec(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	stdio := flags.Bool("stdio", false, "read one signed request on stdin and reply on stdout")
 	hostID := flags.String("host-id", "", "host ID the request must be addressed to")
 	stateRoot := flags.String("state-root", "", "absolute state directory (default ~/.local/state/machinarchy)")
+	supervise := flags.String("supervise", "", "internal: supervise the detached run in this directory")
 	if err := flags.Parse(args); err != nil {
 		return ephemeral.ExitUsage
 	}
-	if !*stdio || flags.NArg() != 0 {
+	if *supervise != "" && !*stdio && flags.NArg() == 0 {
+		return ephemeral.Supervise(*supervise)
+	}
+	if !*stdio || *supervise != "" || flags.NArg() != 0 {
 		_, _ = fmt.Fprintln(stderr, "usage: machinarchy-agent exec --stdio --host-id ID [--state-root DIR]")
 		return ephemeral.ExitUsage
 	}
