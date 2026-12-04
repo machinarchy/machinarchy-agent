@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-04 — ADR-0006 accepted; `AGENTS.md` product scope (branch ai/p44-exec-stdio)
+
+- **Docs only:** the owner accepted ADR-0006. `AGENTS.md` "Product scope" now separates the resident agent's capabilities from ephemeral mode (`exec.run`, `system.facts`), says the resident agent refuses `exec.run`, and names shell and script execution among features that need an ADR. The package-table row is added with the ephemeral-execution package, which does not exist yet.
+- **Files:** `AGENTS.md`, `docs/architecture/decisions/ADR-0006-ephemeral-mode-and-command-execution.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only; `make check` not run (no code change).
+
 ## 2026-12-04 — Proposed ADR-0006: ephemeral mode and `exec.run` (branch ai/p44-exec-stdio)
 
 - **Docs only:** records the owner's three decisions for machinarchy roadmap 44.1 and the `AGENTS.md` product-scope change they need. Status Proposed; no code and no `AGENTS.md` change until the owner accepts it.

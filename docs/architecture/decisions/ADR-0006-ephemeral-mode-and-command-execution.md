@@ -1,6 +1,6 @@
 # ADR-0006: Ephemeral mode and command execution over `exec --stdio`
 
-- Status: Proposed
+- Status: Accepted 2026-12-04 (owner)
 - Date: 2026-12-04 (amended the same day after review: §4–§8, alternatives)
 
 ## Context
@@ -146,7 +146,7 @@ requires. This design leaves room for them without a new envelope kind:
 That ADR must also decide whether such tasks are available to resident
 agents; this ADR does not.
 
-## Required `AGENTS.md` change (made once this ADR is accepted)
+## Required `AGENTS.md` change (made on acceptance; the package row comes with the package)
 
 "Product scope" becomes, in substance:
 
