@@ -5,6 +5,7 @@
 - **Docs only:** records the owner's three decisions for machinarchy roadmap 44.1 and the `AGENTS.md` product-scope change they need. Status Proposed; no code and no `AGENTS.md` change until the owner accepts it.
 - **Files:** `docs/architecture/decisions/ADR-0006-ephemeral-mode-and-command-execution.md`, `ChangeLogAI.md`.
 - **Checks run:** `git diff --check` only; `make check` not run (no code change). `CHANGELOG.md` unchanged (nothing user-visible).
+- **Amended after review (same day):** platforms and clock skew; program environment, path lookup and limits from the signed request; attached versus detached runs, with system-wide `systemd-run` as root as the runner does; runs started by the old runner stay with it; room for later shell and script tasks (owner: they are planned); alternatives considered. Still Proposed.
 
 ## 2026-12-03 — Install test no longer uses the machine's `gh` (branch ai/p28-install-sh)
 
