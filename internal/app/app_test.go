@@ -187,6 +187,15 @@ func TestAgentEndToEnd(t *testing.T) {
 		t.Fatalf("service.status output = %s", result.Output)
 	}
 
+	// The resident agent has no exec.run, whatever else is enabled (ADR-0006).
+	if strings.Contains(strings.Join(info.Capabilities, ","), "exec.") {
+		t.Fatalf("an exec task is advertised: %v", info.Capabilities)
+	}
+	op, _ = e.controller.Request(ctx, agentID, agentv1.TaskExecRun, agentv1.ExecRunInput{Argv: []string{"true"}}, time.Second)
+	if result, err = e.controller.Await(ctx, op, agentv1.StatusRejected); err != nil || result.Code != agentv1.CodeCapabilityUnavailable {
+		t.Fatalf("exec.run on a resident agent = %+v, %v", result, err)
+	}
+
 	// Disabled capability and invalid input are reported, not executed.
 	op, _ = e.controller.Request(ctx, agentID, agentv1.CapabilityServiceControl, agentv1.ServiceControlRequest{Service: "nginx.service", Action: "stop"}, time.Second)
 	if result, err = e.controller.Await(ctx, op, agentv1.StatusRejected); err != nil || result.Code != agentv1.CodeCapabilityUnavailable {

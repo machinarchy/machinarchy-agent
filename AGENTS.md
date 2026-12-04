@@ -34,6 +34,7 @@ features need an explicit product decision recorded as an ADR.
 | `internal/app` | NATS connection, enrollment, lease, command consumer |
 | `internal/dispatch` | Execution, recovery, result outbox |
 | `internal/capabilities` | Host capabilities |
+| `internal/ephemeral` | `exec --stdio`: one signed request, replay ledger, detached runs (ADR-0006) |
 | `internal/fakecontroller` | Reference controller for integration tests |
 
 Do not create a catch-all package. Keep packages small and avoid dependency

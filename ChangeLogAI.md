@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-04 — `exec --stdio`: attached runs, `system.facts`, replay ledger (branch ai/p44-exec-stdio)
+
+- **Why:** roadmap 44.1, ADR-0006. New package `internal/ephemeral`; `capabilities.NewEphemeral` offers only `system.facts`, and `exec.run` is run by the new package alone, which the resident agent does not import. Detached runs, status, cancel and cleanup answer `unavailable` until the next commit.
+- **Choices ADR-0006 does not spell out:** a closed session is detected through stdout (a periodic empty line) and signals, not stdin, which is already at EOF; relative and empty `PATH` entries are skipped; after a timeout the whole group is killed if any member survives TERM, even when the program itself has exited.
+- **Files:** `cmd/machinarchy-agent/{main.go,exec.go,exec_test.go}`, `internal/ephemeral/*`, `internal/capabilities/{ephemeral.go,ephemeral_test.go}`, `internal/app/app_test.go` (resident refuses `exec.run`), `AGENTS.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race` for `internal/{ephemeral,capabilities,app,dispatch}` and `cmd/...` on macOS (platform gate overridden in tests).
+
 ## 2026-12-04 — Ephemeral protocol types; NATS JWT field removed (branch ai/p44-exec-stdio)
 
 - **Why:** roadmap 44.1, ADR-0006 §3. `NATSUserJWT` was dead since the agent gateway. `ProtocolVersion` is not bumped: nothing requires it, and a bump would break every current controller; the incompatibility with controllers before 0.6.0 is in `CHANGELOG.md`.
