@@ -54,6 +54,21 @@ signals over time (`docs/configuration.md#metrics`).
   not enabled on this host (`service.*` need explicit opt-in and an
   allowlist).
 
+## Ephemeral runs (`exec --stdio`)
+
+The reply's `refusal.code` says why nothing ran ([protocol](protocol.md#ephemeral-mode-exec---stdio)).
+
+| Symptom | Cause and fix |
+|---|---|
+| `clock_skew` or `expired` on every request | The host clock is wrong; fix its time synchronisation. |
+| `unavailable` | The state root (default `~/.local/state/machinarchy`) is not owned by the login user, is a shared directory, or `HOME` is unset. |
+| A detached run stops when the session ends | `setsid` is the supervisor and logind kills session processes (`KillUserProcesses=yes`). Run `loginctl enable-linger USER` so the user manager is used. |
+| `lost` | The supervisor died (reboot, OOM killer, `kill`). Check what the command did before running it again. |
+| `cleanup` answers `busy` for a `lost` run | Its program outlived the supervisor. `cancel` it, then `cleanup`. |
+| The host disk is full | `cancel` still works; other requests are refused until space is freed. If `cancel` is `unavailable`, stop the program on the host. |
+
+Task outcomes are in `ROOT/exec/tasks.log`.
+
 ## Custom facts
 
 Put `key=value` lines in `/etc/machinarchy/facts.d/<name>.facts`, owned by

@@ -77,6 +77,10 @@ and an agent pinning two keys accepts a message that either verifies.
 before sending, so a faulty KMS cannot emit messages agents reject.
 | `lease.renew.request`, `result` | agent key | the key recorded at registration, via `OpenFromAgent` |
 
+`register.response` and `lease.renew.response` no longer have
+`nats_user_jwt`. Controllers before 0.6.0 may still send it, and strict decoding
+refuses such a response.
+
 ## Flows
 
 1. **Enrollment.** On first start the agent generates an Ed25519 key. It sends a
@@ -137,7 +141,139 @@ is set when any package was left out. The call fails when neither manager is
 available or none lists a package. A controller must check that an agent lists
 `system.packages` before asking; older agents do not.
 
-There is no generic command or script execution.
+The resident agent offers no command or script execution. `exec.run` exists in
+[ephemeral mode](#ephemeral-mode-exec---stdio) only.
+
+## Ephemeral mode (`exec --stdio`)
+
+ADR-0006. The controller starts the executor over its SSH channel, writes one
+request to stdin, closes it and reads one reply from stdout. No enrolment,
+configuration file, broker or listener is involved. Types and bounds are in
+[`protocol/agentv1/exec.go`](../protocol/agentv1/exec.go).
+
+```bash
+machinarchy-agent exec --stdio --host-id HOST_ID [--state-root /absolute/dir]
+```
+
+`--host-id` is the host the request must be addressed to. `--state-root`
+defaults to `~/.local/state/machinarchy`; it must match
+`/[A-Za-z0-9._/-]{0,255}` and not contain `..`. The directory must be owned by
+the login user; group and other write access is removed, and a sticky (shared)
+directory is refused. Executor state is in its `exec/` subdirectory (mode
+`0700`); the old runner's `ops/` is never read or changed. Nothing else goes on the
+command line. `machinarchy-agent --version` prints the executor version and
+`protocol vN`.
+
+**stdin**, at most `MaxCommandMessageBytes` (`SealExec` builds it):
+
+```text
+<base64 controller public key>
+<signed Envelope of kind "exec.request">
+```
+
+The key comes with the request, so the signature guards against mix-ups and
+replay only. The kind differs from `command`, so a signature never crosses
+between the resident agent and ephemeral mode.
+
+**Request body** (`ExecRequest`): `protocol_version`, `command_id`, `host_id`,
+`operation_id`, `target_id`, `attempt`, `action`, `issued_at`, `expires_at`
+(window at most 15 minutes, as for commands) and, by action:
+
+| Action | Fields |
+|---|---|
+| `launch` | `launch`: `task`, `input`, `timeout_seconds`, `detach`, `max_output_file_bytes`, `retention_days` |
+| `status` | `status` (optional): `stdout_from`, `stderr_from` |
+| `cancel`, `cleanup` | none |
+
+| Task | Input | Detach |
+|---|---|---|
+| `exec.run` | `{"argv":[...]}`, 1 to 256 arguments, no NUL | yes |
+| `system.facts` | `{}` | no |
+
+| Limit | Bound | Default |
+|---|---|---|
+| Timeout, attached | 1 – 3600 s | none |
+| Timeout, detached | 1 s – 24 h | none |
+| Output file cap, detached | 1 MiB – 100 GiB | 100 MiB |
+| Retention, detached | 1 – 365 days | 7 days |
+
+Every `command_id` is accepted once, so `status` and `cancel` repeat with a new
+one each time. The one exception: a `cancel` is not refused because its ID cannot
+be recorded (ledger full or unwritable), and may then be accepted again until it
+expires. `operation_id` and `target_id` name a detached run.
+
+**stdout** carries one reply line, `@@machinarchy-exec1 ` followed by the JSON
+`ExecReply`, at most `MaxExecReplyBytes` (`ParseExecReply` reads it). Ignore
+every other line: shell start-up output and the empty keep-alive lines written
+during an attached run. The reply is not signed. No reply means the outcome is
+unknown. The exit status is 0 when a reply was written (also a refusal), 2 for
+bad arguments (an `invalid_request` refusal is still written) and 1 when no
+reply could be written.
+
+A reply has `protocol_version`, `executor_version`, `command_id` (empty when the
+request was not verified) and one of:
+
+- `refusal` (`code`, `message`): nothing was started.
+- `state` (`launch`, `status`): `running`, `exited`, `lost`, `missing` or
+  `unsupported`, with `existing`, `supervisor`, `exit_code`, `timed_out`,
+  `cancelled`, `stdout`, `stderr` and `output` (`system.facts`) as they apply.
+- `ack`: `sent` or `done` for `cancel`, `done` or `busy` for `cleanup`.
+
+| Refusal code | Meaning |
+|---|---|
+| `invalid_request` | malformed, oversized, trailing data, wrong kind, unknown field, bad argument or input |
+| `unsupported_version` | another protocol version |
+| `bad_signature` | not signed by the key sent with it |
+| `wrong_target` | addressed to another host |
+| `expired` | past `expires_at` |
+| `clock_skew` | issued more than 2 minutes in the future; check the host's clock |
+| `replayed` | `command_id` already used |
+| `unknown_task` | not `exec.run` or `system.facts` |
+| `busy` | this target is being launched, or the replay ledger is full (never for `cancel`) |
+| `unsupported_platform` | not Linux amd64 or arm64 |
+| `unavailable` | the state directory or the supervisor failed |
+
+**Running a program.** argv goes to `execve`; no shell is added, though argv may
+name one. An `argv[0]` without `/` is looked up in the absolute directories of
+the session's `PATH`, then `/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`,
+`/usr/bin`, `/sbin`, `/bin`; the program gets that `PATH`. It inherits the rest
+of the session's environment, starts in the login user's home, reads
+`/dev/null`, has umask `077` and its own process group. Not found exits 127 and
+not runnable 126, with the reason on stderr; neither is a refusal. A signal
+exits 128 plus its number. On timeout or cancel the group gets TERM, and KILL
+after 10 s.
+
+**Attached** (`detach` false): one reply when the program ends, with up to
+`MaxExecAttachedStreamBytes` per stream (the first 15 KiB in `data`, the end in
+`tail`, the gap counted in `dropped`). If the session ends first (HUP, TERM,
+INT or stdout closed) the program is stopped as on cancel.
+
+**Detached** (`exec.run` only): the executor starts a supervisor (as root with
+a running system manager, `systemd-run`; as another user with lingering and a
+reachable user manager, `systemd-run --user`; otherwise `setsid`) and replies
+`running`.
+
+- A launch for a target that already exists adopts it (`existing`) and never
+  starts the program twice. While another launch is in progress it is `busy`.
+- `status` returns up to 32 KiB per stream from the given offsets. The first
+  15 KiB are always delivered; past them a reader more than 32 KiB behind
+  skips to the end, and `from` says where the data starts.
+- `lost` means there is no exit status and no supervisor. The outcome is
+  unknown; never rerun it automatically.
+- `cancel` answers `sent` when a running program is being stopped, else `done`.
+  After `done` for a `lost` target whose supervisor never started, the program
+  cannot run any more. When the cancel cannot be marked (a full disk), the
+  program is signalled instead; the run may then not be flagged `cancelled`. If
+  that is not possible either, `cancel` is refused as `unavailable`.
+- `cleanup` removes a finished, lost or missing target; `busy` if running, or
+  `lost` with its program still running (`cancel` it first).
+- A new launch sweeps finished and lost targets older than their retention,
+  except lost ones whose program still runs.
+- The output cap is a file size limit (`RLIMIT_FSIZE`), so it applies to every
+  file the program writes.
+
+**Versions.** The controller supports executor protocol N and N-1. Decoding is
+strict: a new field in a request is refused by an older executor.
 
 ## What the controller must implement
 

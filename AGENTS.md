@@ -14,12 +14,14 @@ contract. It must depend only on the Go standard library. Any wire change must:
 
 ## Product scope
 
-The only capabilities are `runtime.info`, `system.facts`, the read-only
-`system.packages` inventory (ADR-0005), and opt-in
+The resident agent's only capabilities are `runtime.info`, `system.facts`,
+the read-only `system.packages` inventory (ADR-0005), and opt-in
 `service.status` / `service.control` for exact local systemd unit allowlists
-(start, stop, restart only). Do not add generic command or script execution,
-package or file management, users, firewall, network or Kubernetes features
-without an explicit product decision recorded as an ADR.
+(start, stop, restart only). Ephemeral mode (`exec --stdio`, ADR-0006) offers
+only `exec.run` (argv to `execve`, no shell added) and `system.facts`. The
+resident agent must refuse `exec.run`. Shell, script or any other command
+execution, package or file management, users, firewall, network or Kubernetes
+features need an explicit product decision recorded as an ADR.
 
 ## Package layout
 
@@ -32,6 +34,7 @@ without an explicit product decision recorded as an ADR.
 | `internal/app` | NATS connection, enrollment, lease, command consumer |
 | `internal/dispatch` | Execution, recovery, result outbox |
 | `internal/capabilities` | Host capabilities |
+| `internal/ephemeral` | `exec --stdio`: one signed request, replay ledger, detached runs (ADR-0006) |
 | `internal/fakecontroller` | Reference controller for integration tests |
 
 Do not create a catch-all package. Keep packages small and avoid dependency

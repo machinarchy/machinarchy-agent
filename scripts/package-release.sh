@@ -58,6 +58,8 @@ for arch in amd64 arm64; do
   } > "${stage_dir}/BUILD-INFO.txt"
 
   tar -czf "${dist_dir}/${package_name}.tar.gz" -C "${stage_root}" "${package_name}"
+  # The bare binary too: a controller ships it to hosts for `exec --stdio`.
+  install -m 0755 "${binary}" "${dist_dir}/${package_name}"
   cleanup_stage
   trap - EXIT
 done
@@ -65,7 +67,9 @@ done
 (
   cd "${dist_dir}"
   sha256sum "machinarchy-agent_${version}_linux_amd64.tar.gz" \
-    "machinarchy-agent_${version}_linux_arm64.tar.gz" > checksums.txt
+    "machinarchy-agent_${version}_linux_arm64.tar.gz" \
+    "machinarchy-agent_${version}_linux_amd64" \
+    "machinarchy-agent_${version}_linux_arm64" > checksums.txt
 )
 
-echo "Created Linux AMD64/ARM64 release archives and checksums in ${dist_dir}."
+echo "Created Linux AMD64/ARM64 release archives, binaries and checksums in ${dist_dir}."

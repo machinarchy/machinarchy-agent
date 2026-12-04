@@ -1,5 +1,69 @@
 # AI Change Log
 
+## 2026-12-04 — ADR-0006 amendment accepted (branch ai/p44-exec-stdio)
+
+- **Docs only:** the owner accepted the §6–§7 amendment and the `cancel` replay exception; the review markers are removed.
+- **Files:** ADR-0006, `docs/security.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only; no code change.
+
+## 2026-12-04 — Stopping detached runs: three review findings (branch ai/p44-exec-stdio)
+
+- **Why:** review of `f250310`; each reproduced by a failing test before the fix. (1) A full or unwritable ledger refused `cancel`. (2) `cleanup` and the sweep removed a `lost` target whose program still ran. (3) `cancel` of a never-started `lost` target answered `done` while a late supervisor would still run the program.
+- **What:** `cancel` goes on without a ledger entry (recorded IDs still refused), without the tree lock on a read-only file system, and signals the verified program or deletes the untaken spec when the marker cannot be written. A live orphan makes `cleanup` answer `busy` and is kept by the sweep. **ADR-0006 §6–§7 amendment and the `docs/security.md` replay exception await owner review.**
+- **Files:** `internal/ephemeral/{ephemeral.go,detached.go,detached_test.go,stop_test.go}`, `docs/{security.md,protocol.md,runbook.md}`, ADR-0006, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed, skipped; the unit is unchanged), `cd protocol && go test ./...` passes, `make vuln` finds nothing. Linux amd64 containers: `internal/ephemeral` and `cmd` tests as uid 1000 and root (race); the built binary with systemd 252 (system manager, `setsid`, lingering user manager), OpenSSH 9.2 on loopback, and a state root on a really full tmpfs (cancel of running and lost runs). Not run: a really read-only file system (simulated only), arm64 execution, a remote host, fuzzing (protocol unchanged), CI.
+
+## 2026-12-04 — Roadmap 44.1 final checks; custom state root test (branch ai/p44-exec-stdio)
+
+- **Files:** `internal/ephemeral/detached_test.go`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed, skipped; the unit is unchanged), `cd protocol && go test ./...` passes, `make vuln` finds nothing, `FuzzOpenExecInput` and `FuzzParseExecReply` run 30 s each without a failure. Not run: arm64 execution, a remote host, a published release, CI.
+
+## 2026-12-04 — Ephemeral mode documentation (branch ai/p44-exec-stdio)
+
+- **Docs only:** what the signature does and does not protect, local state and logs, runbook entries, the flags.
+- **Files:** `docs/{security.md,runbook.md,configuration.md}`, `README.md`, `SECURITY.md`, `ChangeLogAI.md`.
+- **Checks run:** see the final checks entry above.
+
+## 2026-12-04 — Releases carry bare Linux binaries (branch ai/p44-exec-stdio)
+
+- **Why:** machinarchy ADR-075 §2 ships the executor binary, not the install archive. `package-release.sh` writes `machinarchy-agent_<tag>_linux_{amd64,arm64}`, adds them to `checksums.txt`; `release.yml` uploads and attests them. The protocol tag is left to `protocol-tag.yml` or the owner.
+- **Files:** `scripts/{package-release.sh,test-release-package.sh}`, `.github/workflows/release.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** `scripts/test-release-package.sh` passes; a local build packaged with the script gave two statically linked ELF binaries (x86-64, aarch64) listed in `checksums.txt`; the amd64 one ran `--version` in Alpine. Not run: the GitHub release workflow, arm64 execution.
+
+## 2026-12-04 — Detached runs (branch ai/p44-exec-stdio)
+
+- **Why:** roadmap 44.1, ADR-0006 §6–§7. `status`, `cancel`, `cleanup` and detached `launch`, a self-re-exec supervisor (`exec --supervise DIR`, internal), `systemd-run`, `systemd-run --user` or `setsid`, adoption, sweep, `lost`.
+- **Differences from `runner.sh`:** liveness is a `flock` held by the supervisor, not a pid and command line; the spec (argv and environment) is deleted when the supervisor takes it; `cancel` of a `lost` run signals a surviving program only when boot ID and process start time still match; sweep uses each target's own retention and leaves newer formats; a configured state root is not `chmod 700`ed (only write bits of others are removed, a sticky directory is refused).
+- **Fixed in review:** output could be cut short after a cancel.
+- **Files:** `internal/ephemeral/*`, `cmd/machinarchy-agent/exec.go`, `docs/protocol.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/ephemeral ./cmd/...` on macOS and in a Linux amd64 container (root and uid 1000); `make lint`, also with `GOOS=linux`. In a throwaway privileged Debian 12 (systemd 252) container with the built binary: system manager, no lingering (`setsid`) and lingering (user manager), each with exit, cancel, timeout, killed supervisor and cleanup, 31 of 31 pass. With OpenSSH 10.3 on loopback: killing the client stops an attached run; a detached run survives the session. Not run: arm64 (vet only), a real remote host.
+
+## 2026-12-04 — `exec --stdio`: attached runs, `system.facts`, replay ledger (branch ai/p44-exec-stdio)
+
+- **Why:** roadmap 44.1, ADR-0006. New package `internal/ephemeral`; `capabilities.NewEphemeral` offers only `system.facts`, and `exec.run` is run by the new package alone, which the resident agent does not import. Detached runs, status, cancel and cleanup answer `unavailable` until the next commit.
+- **Choices ADR-0006 does not spell out:** a closed session is detected through stdout (a periodic empty line) and signals, not stdin, which is already at EOF; relative and empty `PATH` entries are skipped; after a timeout the whole group is killed if any member survives TERM, even when the program itself has exited.
+- **Files:** `cmd/machinarchy-agent/{main.go,exec.go,exec_test.go}`, `internal/ephemeral/*`, `internal/capabilities/{ephemeral.go,ephemeral_test.go}`, `internal/app/app_test.go` (resident refuses `exec.run`), `AGENTS.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race` for `internal/{ephemeral,capabilities,app,dispatch}` and `cmd/...` on macOS (platform gate overridden in tests).
+
+## 2026-12-04 — Ephemeral protocol types; NATS JWT field removed (branch ai/p44-exec-stdio)
+
+- **Why:** roadmap 44.1, ADR-0006 §3. `NATSUserJWT` was dead since the agent gateway. `ProtocolVersion` is not bumped: nothing requires it, and a bump would break every current controller; the incompatibility with controllers before 0.6.0 is in `CHANGELOG.md`.
+- **Files:** `protocol/agentv1/{exec.go,exec_test.go,messages.go,envelope.go,doc.go,agentv1_test.go,fuzz_test.go,testdata/*}`, `Makefile` (fuzz targets), `docs/protocol.md`, `CHANGELOG.md`.
+- **Checks run:** `go test ./agentv1 -run Golden -update`, then `go test ./...` in `protocol/`: pass.
+
+## 2026-12-04 — ADR-0006 accepted; `AGENTS.md` product scope (branch ai/p44-exec-stdio)
+
+- **Docs only:** the owner accepted ADR-0006. `AGENTS.md` "Product scope" now separates the resident agent's capabilities from ephemeral mode (`exec.run`, `system.facts`), says the resident agent refuses `exec.run`, and names shell and script execution among features that need an ADR. The package-table row is added with the ephemeral-execution package, which does not exist yet.
+- **Files:** `AGENTS.md`, `docs/architecture/decisions/ADR-0006-ephemeral-mode-and-command-execution.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only; `make check` not run (no code change).
+
+## 2026-12-04 — Proposed ADR-0006: ephemeral mode and `exec.run` (branch ai/p44-exec-stdio)
+
+- **Docs only:** records the owner's three decisions for machinarchy roadmap 44.1 and the `AGENTS.md` product-scope change they need. Status Proposed; no code and no `AGENTS.md` change until the owner accepts it.
+- **Files:** `docs/architecture/decisions/ADR-0006-ephemeral-mode-and-command-execution.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only; `make check` not run (no code change). `CHANGELOG.md` unchanged (nothing user-visible).
+- **Amended after review (same day):** platforms and clock skew; program environment, path lookup and limits from the signed request; attached versus detached runs, with system-wide `systemd-run` as root as the runner does; runs started by the old runner stay with it; room for later shell and script tasks (owner: they are planned); alternatives considered. Still Proposed.
+
 ## 2026-12-03 — Install test no longer uses the machine's `gh` (branch ai/p28-install-sh)
 
 - **Fixed (test only):** `scripts/test-install.sh` kept `/usr/bin` on the installer's `PATH`, so CI ran the runner's real `gh` and the uninstall case failed attestation verification. The installer now sees only the stubs and the linked tools. `install.sh` is unchanged.

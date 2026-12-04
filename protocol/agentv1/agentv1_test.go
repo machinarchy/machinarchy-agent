@@ -212,16 +212,22 @@ func TestGoldenWireFormat(t *testing.T) {
 	agent := testKey(2)
 	completed := fixedTime.Add(time.Second)
 	fixtures := map[string]func() ([]byte, error){
+		"exec_request.stdin": func() ([]byte, error) {
+			input, err := SealExec(controller, sampleExecRequest())
+			return bytes.TrimSuffix(input, []byte("\n")), err
+		},
+		"exec_reply.stdout": func() ([]byte, error) {
+			framed, err := EncodeExecReply(sampleExecReply())
+			return bytes.TrimSpace(framed), err
+		},
 		"command.json": func() ([]byte, error) { return Seal(controller, KindCommand, sampleCommand()) },
 		"register_response.json": func() ([]byte, error) {
 			return Seal(controller, KindRegisterResponse, &RegisterResponse{ProtocolVersion: 1, RequestID: "req-1", AgentID: "agent-1",
-				HostID: "host-1", Lease: &Lease{LeaseID: "lease-1", ExpiresAt: fixedTime.Add(time.Minute), HeartbeatIntervalMillis: 15000},
-				NATSUserJWT: sampleNATSUserJWT})
+				HostID: "host-1", Lease: &Lease{LeaseID: "lease-1", ExpiresAt: fixedTime.Add(time.Minute), HeartbeatIntervalMillis: 15000}})
 		},
 		"renew_response.json": func() ([]byte, error) {
 			return Seal(controller, KindRenewResponse, &RenewResponse{ProtocolVersion: 1, RequestID: "req-2", AgentID: "agent-1",
-				Lease:       &Lease{LeaseID: "lease-2", ExpiresAt: fixedTime.Add(2 * time.Minute), HeartbeatIntervalMillis: 15000},
-				NATSUserJWT: sampleNATSUserJWT})
+				Lease: &Lease{LeaseID: "lease-2", ExpiresAt: fixedTime.Add(2 * time.Minute), HeartbeatIntervalMillis: 15000}})
 		},
 		"result.json": func() ([]byte, error) {
 			return Seal(agent, KindResult, &Result{ProtocolVersion: 1, AgentID: "agent-1", OperationID: "op-1",
@@ -277,40 +283,13 @@ func TestOpenFromAgentUsesRegisteredKey(t *testing.T) {
 	}
 }
 
-// sampleNATSUserJWT has the shape of a NATS user JWT; agentv1 checks only the
-// shape, the NATS server verifies it.
-const sampleNATSUserJWT = "eyJ0eXAiOiJKV1QiLCJhbGciOiJlZDI1NTE5LW5rZXkifQ.eyJzdWIiOiJVQUJDIn0.c2lnbmF0dXJl"
-
-func TestNATSUserJWTShape(t *testing.T) {
-	lease := &Lease{LeaseID: "lease-1", ExpiresAt: fixedTime.Add(time.Minute), HeartbeatIntervalMillis: 15000}
-	for name, tc := range map[string]struct {
-		token string
-		ok    bool
-	}{
-		"absent":           {"", true},
-		"well formed":      {sampleNATSUserJWT, true},
-		"two segments":     {"a.b", false},
-		"empty segment":    {"a..c", false},
-		"padding":          {"a.b=.c", false},
-		"whitespace":       {"a.b c.d", false},
-		"oversized":        {strings.Repeat("a", MaxNATSUserJWTBytes) + ".b.c", false},
-		"standard base64+": {"a+b.c.d", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			register := &RegisterResponse{ProtocolVersion: 1, RequestID: "r", AgentID: "a", HostID: "h", Lease: lease, NATSUserJWT: tc.token}
-			renew := &RenewResponse{ProtocolVersion: 1, RequestID: "r", AgentID: "a", Lease: lease, NATSUserJWT: tc.token}
-			if got := register.Validate() == nil; got != tc.ok {
-				t.Errorf("register valid = %v, want %v", got, tc.ok)
-			}
-			if got := renew.Validate() == nil; got != tc.ok {
-				t.Errorf("renew valid = %v, want %v", got, tc.ok)
-			}
-		})
-	}
-	rejected := &RegisterResponse{ProtocolVersion: 1, RequestID: "r", NATSUserJWT: sampleNATSUserJWT,
-		Error: &Error{Code: ErrorEnrollmentRejected}}
-	if rejected.Validate() == nil {
-		t.Fatal("an error response carrying a credential was accepted")
+// Controllers before 0.6.0 could send a NATS user JWT. The field is gone, so
+// strict decoding refuses such a response.
+func TestResponsesRefuseTheRemovedNATSField(t *testing.T) {
+	body := []byte(`{"protocol_version":1,"request_id":"r","agent_id":"a","nats_user_jwt":"a.b.c"}`)
+	var response RenewResponse
+	if err := DecodeStrict(body, &response); err == nil {
+		t.Fatal("a response carrying nats_user_jwt was accepted")
 	}
 }
 
