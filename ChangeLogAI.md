@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-04 — Ephemeral protocol types; NATS JWT field removed (branch ai/p44-exec-stdio)
+
+- **Why:** roadmap 44.1, ADR-0006 §3. `NATSUserJWT` was dead since the agent gateway. `ProtocolVersion` is not bumped: nothing requires it, and a bump would break every current controller; the incompatibility with controllers before 0.6.0 is in `CHANGELOG.md`.
+- **Files:** `protocol/agentv1/{exec.go,exec_test.go,messages.go,envelope.go,doc.go,agentv1_test.go,fuzz_test.go,testdata/*}`, `Makefile` (fuzz targets), `docs/protocol.md`, `CHANGELOG.md`.
+- **Checks run:** `go test ./agentv1 -run Golden -update`, then `go test ./...` in `protocol/`: pass.
+
 ## 2026-12-04 — ADR-0006 accepted; `AGENTS.md` product scope (branch ai/p44-exec-stdio)
 
 - **Docs only:** the owner accepted ADR-0006. `AGENTS.md` "Product scope" now separates the resident agent's capabilities from ephemeral mode (`exec.run`, `system.facts`), says the resident agent refuses `exec.run`, and names shell and script execution among features that need an ADR. The package-table row is added with the ephemeral-execution package, which does not exist yet.

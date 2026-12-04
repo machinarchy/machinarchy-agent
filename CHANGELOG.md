@@ -5,8 +5,17 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Changed
+
+- Protocol: **`nats_user_jwt` is removed** from `register.response` and
+  `lease.renew.response`, with `agentv1.NATSUserJWT` and `MaxNATSUserJWTBytes`.
+  Controllers before 0.6.0 may still send the field, and this agent then
+  refuses the response. Upgrade the controller first.
+
 ### Added
 
+- Protocol: the `exec.request` envelope kind and reply format of ephemeral mode
+  (ADR-0006), additive; `ProtocolVersion` stays 1.
 - `install.sh` release asset: installs a pinned release after checksum
   verification and applies the controller's install blob. For systemd Linux
   amd64/arm64; no distribution tested.

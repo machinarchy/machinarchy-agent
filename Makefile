@@ -52,7 +52,7 @@ build: ## Build the agent binary
 	$(GO) build -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(BIN_NAME) ./cmd/machinarchy-agent
 
 FUZZTIME ?= 30s
-FUZZ_TARGETS := FuzzOpenCommand FuzzOpenRegisterRequest FuzzParsePublicKey FuzzDecodeStrict
+FUZZ_TARGETS := FuzzOpenCommand FuzzOpenRegisterRequest FuzzParsePublicKey FuzzDecodeStrict FuzzOpenExecInput FuzzParseExecReply
 
 fuzz: ## Run each protocol fuzz target for FUZZTIME (default 30s)
 	@for target in $(FUZZ_TARGETS); do \

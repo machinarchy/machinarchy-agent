@@ -21,4 +21,9 @@
 // in configuration. Each agent generates its own key at first start, proves
 // possession by signing its registration request, and signs every later
 // request and result. Authenticity does not depend on the transport.
+//
+// # Ephemeral mode
+//
+// exec.go holds the one-request format of `machinarchy-agent exec --stdio`,
+// which a controller runs over SSH instead of a resident agent (ADR-0006).
 package agentv1

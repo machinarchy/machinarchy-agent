@@ -55,6 +55,8 @@ type Body interface {
 var (
 	ErrInvalidMessage   = errors.New("invalid agent protocol message")
 	ErrInvalidSignature = errors.New("agent protocol message signature is invalid")
+	// ErrUnsupportedVersion marks an envelope or body of another protocol version.
+	ErrUnsupportedVersion = errors.New("unsupported agent protocol version")
 )
 
 func signingInput(kind Kind, body []byte) []byte {
@@ -196,7 +198,7 @@ func decodeEnvelope(kind Kind, raw []byte, limit int) (Envelope, error) {
 	}
 	switch {
 	case envelope.Version != ProtocolVersion:
-		return Envelope{}, fmt.Errorf("%w: unsupported envelope version %d", ErrInvalidMessage, envelope.Version)
+		return Envelope{}, fmt.Errorf("%w: %w: envelope version %d", ErrInvalidMessage, ErrUnsupportedVersion, envelope.Version)
 	case envelope.Kind != kind:
 		return Envelope{}, fmt.Errorf("%w: expected kind %q", ErrInvalidMessage, kind)
 	case len(envelope.Signature) != ed25519.SignatureSize:

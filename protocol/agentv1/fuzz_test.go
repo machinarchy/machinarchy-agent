@@ -95,3 +95,43 @@ func FuzzDecodeStrict(f *testing.F) {
 		_ = DecodeStrict(data, &request)
 	})
 }
+
+// FuzzOpenExecInput: the executor reads untrusted bytes on stdin. Parsing
+// never panics and accepts only requests the offered key signed.
+func FuzzOpenExecInput(f *testing.F) {
+	sealed, err := SealExec(testKey(1), sampleExecRequest())
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(sealed)
+	f.Add([]byte("key\n{}"))
+	f.Fuzz(func(t *testing.T, input []byte) {
+		key, envelope, err := SplitExecInput(input)
+		if err != nil {
+			return
+		}
+		var request ExecRequest
+		if err := Open(key, KindExecRequest, envelope, MaxCommandMessageBytes, &request); err != nil {
+			return
+		}
+		if err := request.Validate(); err != nil {
+			t.Fatalf("accepted an invalid request: %v", err)
+		}
+	})
+}
+
+// FuzzParseExecReply: the controller parses whatever a host prints.
+func FuzzParseExecReply(f *testing.F) {
+	framed, err := EncodeExecReply(sampleExecReply())
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(framed)
+	f.Add([]byte(ExecReplyPrefix + "{}"))
+	f.Fuzz(func(t *testing.T, output []byte) {
+		reply, err := ParseExecReply(output)
+		if err == nil && reply.Validate() != nil {
+			t.Fatalf("accepted an invalid reply: %+v", reply)
+		}
+	})
+}
