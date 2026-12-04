@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-04 — Proposed ADR-0006: ephemeral mode and `exec.run` (branch ai/p44-exec-stdio)
+
+- **Docs only:** records the owner's three decisions for machinarchy roadmap 44.1 and the `AGENTS.md` product-scope change they need. Status Proposed; no code and no `AGENTS.md` change until the owner accepts it.
+- **Files:** `docs/architecture/decisions/ADR-0006-ephemeral-mode-and-command-execution.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only; `make check` not run (no code change). `CHANGELOG.md` unchanged (nothing user-visible).
+
 ## 2026-12-03 — Install test no longer uses the machine's `gh` (branch ai/p28-install-sh)
 
 - **Fixed (test only):** `scripts/test-install.sh` kept `/usr/bin` on the installer's `PATH`, so CI ran the runner's real `gh` and the uninstall case failed attestation verification. The installer now sees only the stubs and the linked tools. `install.sh` is unchanged.
