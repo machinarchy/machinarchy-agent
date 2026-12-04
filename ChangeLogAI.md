@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-04 — Stopping detached runs: three review findings (branch ai/p44-exec-stdio)
+
+- **Why:** review of `f250310`; each reproduced by a failing test before the fix. (1) A full or unwritable ledger refused `cancel`. (2) `cleanup` and the sweep removed a `lost` target whose program still ran. (3) `cancel` of a never-started `lost` target answered `done` while a late supervisor would still run the program.
+- **What:** `cancel` goes on without a ledger entry (recorded IDs still refused), without the tree lock on a read-only file system, and signals the verified program or deletes the untaken spec when the marker cannot be written. A live orphan makes `cleanup` answer `busy` and is kept by the sweep. **ADR-0006 §6–§7 amendment and the `docs/security.md` replay exception await owner review.**
+- **Files:** `internal/ephemeral/{ephemeral.go,detached.go,detached_test.go,stop_test.go}`, `docs/{security.md,protocol.md,runbook.md}`, ADR-0006, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed, skipped; the unit is unchanged), `cd protocol && go test ./...` passes, `make vuln` finds nothing. Linux amd64 containers: `internal/ephemeral` and `cmd` tests as uid 1000 and root (race); the built binary with systemd 252 (system manager, `setsid`, lingering user manager), OpenSSH 9.2 on loopback, and a state root on a really full tmpfs (cancel of running and lost runs). Not run: a really read-only file system (simulated only), arm64 execution, a remote host, fuzzing (protocol unchanged), CI.
+
 ## 2026-12-04 — Roadmap 44.1 final checks; custom state root test (branch ai/p44-exec-stdio)
 
 - **Files:** `internal/ephemeral/detached_test.go`, `ChangeLogAI.md`.

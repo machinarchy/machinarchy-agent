@@ -346,40 +346,46 @@ func TestTargetStatesBeforeTheStart(t *testing.T) {
 	wantExit(t, waitState(t, agentv1.ExecStateExited), 0)
 }
 
+// specTarget is a target whose supervisor has not taken the spec yet.
+func specTarget(t *testing.T, home, name string, started time.Time) string {
+	t.Helper()
+	target := makeTarget(t, home, name, started)
+	for _, file := range []string{fileStdout, fileStderr} {
+		if err := os.WriteFile(filepath.Join(target, file), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec := targetSpec{Argv: toBytes([]string{"sh", "-c", "echo x >>count"}), Dir: []byte(home), TimeoutSeconds: 30,
+		MaxFileBytes: agentv1.DefaultExecOutputFileBytes, KillGraceMillis: 100}
+	if err := writeJSON(filepath.Join(target, fileSpec), spec); err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+// supervise runs the supervisor in its own process: it changes its own limits.
+func supervise(t *testing.T, target string) int {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	process, err := os.StartProcess(self, []string{self, "exec", "--supervise", target}, &os.ProcAttr{Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := process.Wait()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state.ExitCode()
+}
+
 func TestSpecIsTakenOnceAndEarlyCancelRunsNothing(t *testing.T) {
 	home := setHome(t)
-	prepare := func(name string) string {
-		target := makeTarget(t, home, name, time.Now())
-		for _, file := range []string{fileStdout, fileStderr} {
-			if err := os.WriteFile(filepath.Join(target, file), nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		spec := targetSpec{Argv: toBytes([]string{"sh", "-c", "echo x >>count"}), Dir: []byte(home), TimeoutSeconds: 30,
-			MaxFileBytes: agentv1.DefaultExecOutputFileBytes, KillGraceMillis: 100}
-		if err := writeJSON(filepath.Join(target, fileSpec), spec); err != nil {
-			t.Fatal(err)
-		}
-		return target
-	}
-	// Run the supervisor in its own process: it changes its own limits.
-	supervise := func(target string) int {
-		self, err := os.Executable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		process, err := os.StartProcess(self, []string{self, "exec", "--supervise", target}, &os.ProcAttr{Env: os.Environ()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		state, err := process.Wait()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return state.ExitCode()
-	}
+	prepare := func(name string) string { return specTarget(t, home, name, time.Now()) }
 	target := prepare("target-1")
-	if first, second := supervise(target), supervise(target); first != ExitReplied || second != ExitNoReply {
+	if first, second := supervise(t, target), supervise(t, target); first != ExitReplied || second != ExitNoReply {
 		t.Fatalf("supervisors = %d, %d", first, second)
 	}
 	if got := readFile(t, filepath.Join(home, "count")); got != "x\n" {
@@ -389,7 +395,7 @@ func TestSpecIsTakenOnceAndEarlyCancelRunsNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cancelled, fileCancelled), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	supervise(cancelled)
+	supervise(t, cancelled)
 	if got := readFile(t, filepath.Join(cancelled, fileExit)); got != "130\n" || readFile(t, filepath.Join(home, "count")) != "x\n" {
 		t.Fatalf("exit = %q", got)
 	}

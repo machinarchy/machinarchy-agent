@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -124,14 +125,8 @@ func (e *executor) handle() *agentv1.ExecReply {
 	if err != nil {
 		return e.refusal(request.CommandID, agentv1.RefusalUnavailable, "the state directory is not usable")
 	}
-	// Recorded before anything starts, so a command ID is used at most once.
-	switch err := dir.recordCommand(request.CommandID, request.ExpiresAt, e.now()); {
-	case errors.Is(err, fs.ErrExist):
-		return e.refusal(request.CommandID, agentv1.RefusalReplayed, "command ID was already used")
-	case errors.Is(err, errLedgerFull):
-		return e.refusal(request.CommandID, agentv1.RefusalBusy, "the replay ledger is full")
-	case err != nil:
-		return e.refusal(request.CommandID, agentv1.RefusalUnavailable, "the replay ledger could not be written")
+	if refused := e.record(dir, &request); refused != nil {
+		return refused
 	}
 	switch request.Action {
 	case agentv1.ExecActionStatus:
@@ -148,6 +143,26 @@ func (e *executor) handle() *agentv1.ExecReply {
 		return e.launchDetached(dir, &request, argv)
 	default:
 		return e.runAttached(dir, &request, argv)
+	}
+}
+
+// record puts the command ID in the replay ledger, before anything starts, so
+// it is used at most once. A cancel only stops things, so it goes on when its
+// ID cannot be recorded (ADR-0006 §7), unless the ledger already has it.
+func (e *executor) record(dir *stateDir, request *agentv1.ExecRequest) *agentv1.ExecReply {
+	// Looked up first: a failed write may leave an entry of its own.
+	_, seen := os.Lstat(filepath.Join(dir.ledgerDir(), request.CommandID))
+	err := dir.recordCommand(request.CommandID, request.ExpiresAt, e.now())
+	cancel := request.Action == agentv1.ExecActionCancel
+	switch {
+	case err == nil, cancel && !errors.Is(err, fs.ErrExist) && errors.Is(seen, fs.ErrNotExist):
+		return nil
+	case errors.Is(err, fs.ErrExist), cancel && seen == nil:
+		return e.refusal(request.CommandID, agentv1.RefusalReplayed, "command ID was already used")
+	case errors.Is(err, errLedgerFull):
+		return e.refusal(request.CommandID, agentv1.RefusalBusy, "the replay ledger is full")
+	default:
+		return e.refusal(request.CommandID, agentv1.RefusalUnavailable, "the replay ledger could not be written")
 	}
 }
 

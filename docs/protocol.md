@@ -198,7 +198,9 @@ between the resident agent and ephemeral mode.
 | Retention, detached | 1 – 365 days | 7 days |
 
 Every `command_id` is accepted once, so `status` and `cancel` repeat with a new
-one each time. `operation_id` and `target_id` name a detached run.
+one each time. The one exception: a `cancel` is not refused because its ID cannot
+be recorded (ledger full or unwritable), and may then be accepted again until it
+expires. `operation_id` and `target_id` name a detached run.
 
 **stdout** carries one reply line, `@@machinarchy-exec1 ` followed by the JSON
 `ExecReply`, at most `MaxExecReplyBytes` (`ParseExecReply` reads it). Ignore
@@ -227,7 +229,7 @@ request was not verified) and one of:
 | `clock_skew` | issued more than 2 minutes in the future; check the host's clock |
 | `replayed` | `command_id` already used |
 | `unknown_task` | not `exec.run` or `system.facts` |
-| `busy` | this target is being launched, or the replay ledger is full |
+| `busy` | this target is being launched, or the replay ledger is full (never for `cancel`) |
 | `unsupported_platform` | not Linux amd64 or arm64 |
 | `unavailable` | the state directory or the supervisor failed |
 
@@ -259,8 +261,14 @@ reachable user manager, `systemd-run --user`; otherwise `setsid`) and replies
 - `lost` means there is no exit status and no supervisor. The outcome is
   unknown; never rerun it automatically.
 - `cancel` answers `sent` when a running program is being stopped, else `done`.
-- `cleanup` removes a finished, lost or missing target; `busy` if running.
-- A new launch sweeps finished and lost targets older than their retention.
+  After `done` for a `lost` target whose supervisor never started, the program
+  cannot run any more. When the cancel cannot be marked (a full disk), the
+  program is signalled instead; the run may then not be flagged `cancelled`. If
+  that is not possible either, `cancel` is refused as `unavailable`.
+- `cleanup` removes a finished, lost or missing target; `busy` if running, or
+  `lost` with its program still running (`cancel` it first).
+- A new launch sweeps finished and lost targets older than their retention,
+  except lost ones whose program still runs.
 - The output cap is a file size limit (`RLIMIT_FSIZE`), so it applies to every
   file the program writes.
 

@@ -449,33 +449,65 @@ func orphan(target string) (int, bool) {
 	return child.PID, child.Start != "" && child.Boot == bootID() && child.Start == processStart(child.PID)
 }
 
-// cancel asks the supervisor to stop the program: TERM at once, KILL after
-// 10 s. Without a supervisor, a surviving program is signalled here.
+// cancel stops the program. A live supervisor is asked through the marker (TERM
+// at once, KILL after 10 s), a program that survived its supervisor is
+// signalled here, and a supervisor that has not started loses the spec, so it
+// can never run the program. When the marker cannot be written (a full disk),
+// the program is signalled or the spec removed instead.
 func (e *executor) cancel(dir *stateDir, request *agentv1.ExecRequest) *agentv1.ExecReply {
 	target := dir.target(request.OperationID, request.TargetID)
+	path := func(name string) string { return filepath.Join(target, name) }
 	reply := e.reply(request.CommandID)
 	reply.Ack = agentv1.ExecAckDone
-	tree, err := dir.lockTree()
-	if err != nil {
-		return e.refusal(request.CommandID, agentv1.RefusalUnavailable, "the state directory is not usable")
-	}
+	// On a read-only file system the lock cannot be opened; the cancel goes on.
+	tree, lockErr := dir.lockTree()
 	info := inspect(target, e.now())
-	group, orphaned := 0, false
-	if info.state == agentv1.ExecStateLost {
-		group, orphaned = orphan(target)
+	group, alive := 0, false
+	if info.state == agentv1.ExecStateRunning || info.state == agentv1.ExecStateLost {
+		group, alive = orphan(target) // the recorded program, verifiably
 	}
-	if info.state == agentv1.ExecStateRunning || orphaned {
-		err = os.WriteFile(filepath.Join(target, fileCancelled), nil, 0o600)
+	mark := func() error { return os.WriteFile(path(fileCancelled), nil, 0o600) }
+	started := exists(path(fileStarted))
+	signal := false
+	var err error
+	switch {
+	case info.state == agentv1.ExecStateRunning || alive:
 		reply.Ack = agentv1.ExecAckSent
+		err = mark()
+		switch {
+		case alive && (err != nil || info.state == agentv1.ExecStateLost):
+			signal, err = true, nil
+		case err != nil && !started && os.Remove(path(fileSpec)) == nil:
+			reply.Ack, err = agentv1.ExecAckDone, nil
+		}
+	case info.state == agentv1.ExecStateLost && !started:
+		// Marked too: a supervisor may have taken the spec and not yet looked.
+		err = mark()
+		removeErr := os.Remove(path(fileSpec))
+		if removeErr == nil || errors.Is(removeErr, fs.ErrNotExist) && !exists(path(fileClaimed)) {
+			err = nil // nothing is left to run
+		}
 	}
-	_ = tree.Close()
+	if lockErr == nil {
+		_ = tree.Close()
+	}
 	if err != nil {
 		return e.refusal(request.CommandID, agentv1.RefusalUnavailable, "the cancellation could not be recorded")
 	}
-	if orphaned {
+	if signal {
 		terminate(group, e.killGrace)
 	}
 	return reply
+}
+
+// lostButAlive is a lost target whose program still runs. It is kept, so that
+// cancel can find the program.
+func lostButAlive(target string, info targetInfo) bool {
+	if info.state != agentv1.ExecStateLost {
+		return false
+	}
+	_, alive := orphan(target)
+	return alive
 }
 
 // remove deletes a target and its operation directory once empty.
@@ -501,7 +533,7 @@ func (e *executor) cleanup(dir *stateDir, request *agentv1.ExecRequest) *agentv1
 	reply := e.reply(request.CommandID)
 	reply.Ack = agentv1.ExecAckDone
 	switch {
-	case info.state == agentv1.ExecStateRunning,
+	case info.state == agentv1.ExecStateRunning, lostButAlive(target, info),
 		info.state == agentv1.ExecStateUnsupported &&
 			(lockHeld(filepath.Join(target, fileAliveLock)) || lockHeld(filepath.Join(target, fileLaunchLock))):
 		reply.Ack = agentv1.ExecAckBusy
@@ -536,8 +568,9 @@ func (d *stateDir) targets() []string {
 	return targets
 }
 
-// sweep removes finished and lost targets older than their retention. A
-// target of a newer format is left for the executor that understands it.
+// sweep removes finished and lost targets older than their retention, except a
+// lost one whose program still runs. A target of a newer format is left for the
+// executor that understands it.
 func (d *stateDir) sweep(now time.Time) {
 	tree, err := d.lockTree()
 	if err != nil {
@@ -546,7 +579,7 @@ func (d *stateDir) sweep(now time.Time) {
 	defer func() { _ = tree.Close() }()
 	for _, target := range d.targets() {
 		info := inspect(target, now)
-		if info.state == agentv1.ExecStateRunning || info.state == agentv1.ExecStateUnsupported {
+		if info.state == agentv1.ExecStateRunning || info.state == agentv1.ExecStateUnsupported || lostButAlive(target, info) {
 			continue
 		}
 		days := info.meta.RetentionDays

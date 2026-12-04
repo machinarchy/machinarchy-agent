@@ -64,6 +64,8 @@ The reply's `refusal.code` says why nothing ran ([protocol](protocol.md#ephemera
 | `unavailable` | The state root (default `~/.local/state/machinarchy`) is not owned by the login user, is a shared directory, or `HOME` is unset. |
 | A detached run stops when the session ends | `setsid` is the supervisor and logind kills session processes (`KillUserProcesses=yes`). Run `loginctl enable-linger USER` so the user manager is used. |
 | `lost` | The supervisor died (reboot, OOM killer, `kill`). Check what the command did before running it again. |
+| `cleanup` answers `busy` for a `lost` run | Its program outlived the supervisor. `cancel` it, then `cleanup`. |
+| The host disk is full | `cancel` still works; other requests are refused until space is freed. If `cancel` is `unavailable`, stop the program on the host. |
 
 Task outcomes are in `ROOT/exec/tasks.log`.
 
