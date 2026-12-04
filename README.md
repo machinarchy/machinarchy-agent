@@ -2,7 +2,7 @@
 
 A small, unprivileged host agent for the Machinarchy control plane. It
 connects outbound to the controller's agent gateway (gRPC over TLS), enrolls, and runs a short list
-of explicitly enabled, bounded OS capabilities. There is no remote shell.
+of explicitly enabled, bounded OS capabilities. The resident agent has no remote shell.
 
 | Capability | Purpose | Enabled by |
 |---|---|---|
@@ -11,6 +11,12 @@ of explicitly enabled, bounded OS capabilities. There is no remote shell.
 | `system.packages` | Installed packages (dpkg or rpm) | always, except in containers |
 | `service.status` | systemd unit state for allowlisted units | `MACHINARCHY_AGENT_SERVICE_MANAGEMENT_ENABLED` |
 | `service.control` | start, stop or restart allowlisted units | additionally `MACHINARCHY_AGENT_SERVICE_CONTROL_ENABLED` |
+
+The same binary also has an ephemeral mode, `exec --stdio`, that a controller
+runs over its own SSH session: one signed request, one reply, no enrolment or
+broker. Only there is `exec.run` (a program given as argv) available, beside
+`system.facts` ([docs/protocol.md](docs/protocol.md#ephemeral-mode-exec---stdio),
+Linux amd64 and arm64).
 
 ## How it works
 

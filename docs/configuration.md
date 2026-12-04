@@ -63,3 +63,7 @@ Suggested alerts: written timestamp older than 3 intervals; `controller_connecte
 - `--version` prints the build and protocol version.
 - `--check-config` validates the configuration and exits.
 - `--public-key` prints the agent's identity key, creating the state file on first use.
+
+`machinarchy-agent exec --stdio --host-id ID [--state-root DIR]` is
+[ephemeral mode](protocol.md#ephemeral-mode-exec---stdio): it reads none of the
+settings above.

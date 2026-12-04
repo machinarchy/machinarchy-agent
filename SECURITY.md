@@ -25,7 +25,9 @@ payloads.
   capability checks succeed.
 - The controller remains authoritative for identity and lease validity.
 - Capabilities must be explicitly registered and bounded.
-- The Agent does not expose generic remote command or shell-script execution.
+- The resident agent does not expose generic remote command or shell-script
+  execution. `exec --stdio` runs commands for whoever already has a login on
+  the host ([docs/security.md](docs/security.md#ephemeral-mode-exec---stdio)).
 - Service management is opt-in, exact-allowlist based and constrained by the
   Agent OS identity and host systemd/Polkit policy.
 - Secrets and sensitive operation output must never be written to logs.

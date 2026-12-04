@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-04 — Ephemeral mode documentation (branch ai/p44-exec-stdio)
+
+- **Docs only:** what the signature does and does not protect, local state and logs, runbook entries, the flags.
+- **Files:** `docs/{security.md,runbook.md,configuration.md}`, `README.md`, `SECURITY.md`, `ChangeLogAI.md`.
+- **Checks run:** see the final checks entry above.
+
 ## 2026-12-04 — Releases carry bare Linux binaries (branch ai/p44-exec-stdio)
 
 - **Why:** machinarchy ADR-075 §2 ships the executor binary, not the install archive. `package-release.sh` writes `machinarchy-agent_<tag>_linux_{amd64,arm64}`, adds them to `checksums.txt`; `release.yml` uploads and attests them. The protocol tag is left to `protocol-tag.yml` or the owner.
