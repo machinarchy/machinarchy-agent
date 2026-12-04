@@ -2,7 +2,7 @@
 
 - Status: Accepted 2026-12-04 (owner)
 - Date: 2026-12-04 (amended the same day after review: §4–§8, alternatives)
-- Amendment: 2026-12-04, **for owner review**: `cancel` without a ledger entry
+- Amendment: accepted 2026-12-04 (owner): `cancel` without a ledger entry
   (§7), stopping detached runs (§6)
 
 ## Context
@@ -115,7 +115,7 @@ negative tests.
   `busy`. States: running, exited, lost, missing, unsupported. `lost` means the
   outcome is unknown, and is never rerun. A sweep removes finished or lost
   targets older than their retention; `cleanup` refuses a running target.
-  *Amended (for owner review):* a `lost` target whose program verifiably still
+  *Amended:* a `lost` target whose program verifiably still
   runs is refused by `cleanup` and kept by the sweep, so `cancel` can still
   find it. `cancel` of a `lost` target whose supervisor never started deletes
   the spec, so the program can never run.
@@ -131,7 +131,7 @@ negative tests.
   safe with concurrent processes, records a command ID before its task starts.
   A command ID already in the ledger is refused as replayed. `status` and
   `cancel` repeat, each with a new command ID.
-  *Amended (for owner review):* `cancel` goes on when its command ID cannot be
+  *Amended:* `cancel` goes on when its command ID cannot be
   recorded because the ledger is full or cannot be written, so a full disk
   does not make a runaway run unstoppable. An ID already in the ledger is still
   refused, and the signature, host and expiry checks still apply. Such a

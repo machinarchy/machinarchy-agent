@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-04 — ADR-0006 amendment accepted (branch ai/p44-exec-stdio)
+
+- **Docs only:** the owner accepted the §6–§7 amendment and the `cancel` replay exception; the review markers are removed.
+- **Files:** ADR-0006, `docs/security.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only; no code change.
+
 ## 2026-12-04 — Stopping detached runs: three review findings (branch ai/p44-exec-stdio)
 
 - **Why:** review of `f250310`; each reproduced by a failing test before the fix. (1) A full or unwritable ledger refused `cancel`. (2) `cleanup` and the sweep removed a `lost` target whose program still ran. (3) `cancel` of a never-started `lost` target answered `done` while a late supervisor would still run the program.
