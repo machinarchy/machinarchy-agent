@@ -138,6 +138,7 @@ Full reference: [docs/configuration.md](docs/configuration.md).
 | `internal/dispatch` | Bounded execution, recovery, result outbox |
 | `internal/capabilities` | Host capabilities |
 | `internal/ephemeral` | One-request `exec --stdio` mode |
+| `internal/providers` | Configuration item providers (`file`) |
 | `internal/rootexec`, `internal/forward` | Root executor service and its client |
 | `internal/fakecontroller` | Reference controller used by integration tests |
 

@@ -396,6 +396,11 @@ unknown. An agent whose output limit is below the result reports
 `output_too_large` even though items may have changed; keep the default
 64 KiB.
 
+The root service refuses a task with no scope line for it with
+`task_not_allowed_on_host`, and an item outside the scope with `not_allowed`.
+Until value delivery exists, a `present` item with `contentFrom` fails with
+`secret_unavailable`.
+
 ## What the controller must implement
 
 machinarchy implements this in `internal/agentgateway`.

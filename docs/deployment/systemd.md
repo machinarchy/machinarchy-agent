@@ -295,7 +295,7 @@ It creates the group `machinarchy-exec`, adds `machagent`, and installs:
 | `/usr/local/libexec/machinarchy/executor` | a root-owned copy of the binary (`.previous` after an upgrade) |
 | `/etc/machinarchy/executor/trusted-keys` | controller public keys, one per line |
 | `/etc/machinarchy/executor/host-id` | this host's ID |
-| `/etc/machinarchy/executor/allow` | allowed task names, one per line; **empty** |
+| `/etc/machinarchy/executor/allow` | allowed task names and configuration scopes, one per line; **empty** |
 | `/var/lib/machinarchy-executor` | replay ledger, task log, probe file |
 | `machinarchy-executor.socket`, `machinarchy-executor@.service` | the socket at `/run/machinarchy/executor.sock` and one instance per connection |
 
@@ -303,6 +303,24 @@ Nothing runs until you name tasks: `sudoedit /etc/machinarchy/executor/allow`
 (`executor.probe`, `executor.upgrade`, `system.facts`, `exec.run`). No restart
 is needed. For SSH hosts, add the login user with
 `sudo usermod -aG machinarchy-exec USER`; it applies to new sessions.
+
+Configuration tasks (ADR-0008) need a scope line each instead of a bare name:
+task, item type and path, separated by single spaces.
+
+```
+config.observe file /etc/myapp/
+config.apply file /etc/myapp/
+config.apply file /etc/motd
+```
+
+A path ending in `/` covers everything below it, any other path that file only.
+The two tasks are listed separately; a bare `config.apply` allows nothing.
+**Scope narrowly:** `config.apply file /etc/` is enough to take over the host.
+For a `file` item every directory above the file must be owned and writable by
+root only, with no symbolic link; owners and groups are looked up in
+`/etc/passwd` and `/etc/group`; an existing file over 16 MiB is refused. Paths
+under `/home`, `/root`, `/run/user`, `/tmp`, `/var/tmp`, `/proc`, `/sys` and
+the agent's and executor's own files are always refused.
 
 - Check: a privileged `executor.probe` from the controller, then
   `journalctl -u 'machinarchy-executor@*'`.

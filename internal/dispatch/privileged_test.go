@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -104,7 +105,7 @@ func TestPrivilegedOperationsAreForwardedOnce(t *testing.T) {
 	}
 }
 
-func TestOnlyTheTwoExecutorTasksAreForwarded(t *testing.T) {
+func TestOnlyExecutorAndConfigurationTasksAreForwarded(t *testing.T) {
 	f := &forwarder{}
 	h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged = f })
 	for id, task := range map[string]string{"run": agentv1.TaskExecRun, "echo": "test.echo", "facts": agentv1.CapabilitySystemFacts} {
@@ -154,5 +155,36 @@ func TestInterruptedPrivilegedOperationIsNotForwardedAgain(t *testing.T) {
 	}
 	if calls := f.calls(); len(calls) != 0 {
 		t.Fatalf("forwarded again: %v", calls)
+	}
+}
+
+func TestConfigurationTasksMayBeLargeAndAreNotKept(t *testing.T) {
+	zero := 0
+	reply := agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: &zero, Output: json.RawMessage(`{"items":[]}`)}
+	for _, task := range []string{agentv1.TaskConfigObserve, agentv1.TaskConfigApply} {
+		f := &forwarder{reply: reply}
+		h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged = f })
+		large := bytes.Repeat([]byte{'a'}, 100<<10)
+		if err := h.disp.HandleEnvelope(context.Background(), privileged("op-1", task), large); err != nil {
+			t.Fatal(err)
+		}
+		h.pub.waitFor(t, "op-1", agentv1.StatusSucceeded)
+		if op := h.store.Snapshot().Operations["op-1"]; len(op.Envelope) != 0 || len(op.Input) != 0 {
+			t.Fatal("the command was kept after the operation")
+		}
+		if err := h.disp.HandleEnvelope(context.Background(), privileged("op-2", task), bytes.Repeat([]byte{'a'}, agentv1.MaxCommandMessageBytes+1)); err != nil {
+			t.Fatal(err)
+		}
+		if result := h.pub.waitFor(t, "op-2", agentv1.StatusRejected); result.Code != agentv1.CodeInvalidInput {
+			t.Fatalf("too large: %+v", result)
+		}
+		// Unprivileged, the agent does not offer it.
+		h.handle(request("op-3", task, `{}`))
+		if result := h.pub.waitFor(t, "op-3", agentv1.StatusRejected); result.Code != agentv1.CodeCapabilityUnavailable {
+			t.Fatalf("unprivileged: %+v", result)
+		}
+		if calls := f.calls(); len(calls) != 1 {
+			t.Fatalf("forwarded %v", calls)
+		}
 	}
 }

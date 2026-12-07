@@ -1,5 +1,14 @@
 # AI Change Log
 
+## 2026-12-07 — `file` provider and configuration tasks (controller roadmap 48.1, ADR-0008)
+
+- **Added:** `internal/providers` (task runner and `file` provider); `config.observe`/`config.apply` in the root executor service with host scope lines; the resident agent forwards them (envelope up to 192 KiB, removed when done); `make container-test`.
+- **Unchanged:** `exec --stdio` already forwards any privileged request. No unit or installer change.
+- **Decisions beyond the ADR:** see its implementation notes (`unchanged` before `stale_plan`, 16 MiB existing-file bound, local accounts, ACLs).
+- **Files:** `internal/providers/`, `internal/rootexec/{config.go,config_test.go,service.go,files.go}`, `internal/dispatch/privileged{,_test}.go`, `Makefile`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/{protocol,security}.md`, `docs/deployment/systemd.md`, the ADR, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `make container-test`; `providers`, `rootexec` and `dispatch` tests in a Linux container as root, `providers` and `rootexec` also as `nobody`.
+- **Not run:** a real systemd host with the socket unit; the installer; the controller (49.1); CI; release.
+
 ## 2026-12-07 — Protocol types of the configuration tasks (controller roadmap 48.1, ADR-0008)
 
 - **Added:** `configv1.TaskInput`/`DecodeTaskInput`, `TaskOutput` with statuses, error classes and bounds; `agentv1.TaskConfigObserve`/`TaskConfigApply`. Additive; `ProtocolVersion` stays 1. No executor offers the tasks yet.

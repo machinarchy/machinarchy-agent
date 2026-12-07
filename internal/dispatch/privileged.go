@@ -17,8 +17,10 @@ type Forwarder interface {
 }
 
 const (
-	// maxPrivilegedEnvelope bounds what is kept in the state file: the tasks
-	// forwarded here have inputs of a few bytes.
+	// maxPrivilegedEnvelope bounds what is kept in the state file for the
+	// executor tasks, whose inputs are a few bytes. A configuration task may
+	// use a whole command message (ADR-0008 D4); it too is removed when the
+	// operation is done.
 	maxPrivilegedEnvelope = 16 << 10
 	// replyMargin lets the service report its own timeout.
 	replyMargin = 15 * time.Second
@@ -34,11 +36,18 @@ func (d *Dispatcher) admit(op *state.Operation, cmd agentv1.Command, envelope []
 		}
 		return ""
 	}
-	// The resident agent forwards these two and nothing else (ADR-0007 D1).
-	switch {
-	case cmd.Capability != agentv1.TaskExecutorProbe && cmd.Capability != agentv1.TaskExecutorUpgrade:
+	// The resident agent forwards these and nothing else (ADR-0007 D1,
+	// ADR-0008 D1).
+	limit := maxPrivilegedEnvelope
+	switch cmd.Capability {
+	case agentv1.TaskExecutorProbe, agentv1.TaskExecutorUpgrade:
+	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
+		limit = agentv1.MaxCommandMessageBytes
+	default:
 		return agentv1.CodeCapabilityUnavailable
-	case len(envelope) == 0 || len(envelope) > maxPrivilegedEnvelope:
+	}
+	switch {
+	case len(envelope) == 0 || len(envelope) > limit:
 		return agentv1.CodeInvalidInput
 	case d.opts.Privileged == nil:
 		return agentv1.CodePrivilegedExecutorMissing

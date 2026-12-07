@@ -91,3 +91,16 @@ Value delivery and the salted digest of machinarchy ADR-079 §3 come later
   reach, apart from the executor's own.
 - Linux amd64 and arm64 with systemd only, as for ADR-0007.
 - `AGENTS.md` product scope changes when this is accepted.
+
+## Implementation notes (added after acceptance; not part of D1–D6)
+
+- **Apply with nothing to change reports `unchanged` before the fingerprint is
+  compared.** The provider contract (§2 rule 4) says a differing fingerprint
+  gives `stale_plan`; rule 5 and the vision's exit check say applying the same
+  plan twice reports no change. Writing nothing satisfies the purpose of rule
+  4. The contract text should be amended to match, or this reversed.
+- An existing file over 16 MiB is refused (`precondition_failed`), to bound
+  what is read.
+- Owners and groups are resolved from local account files only: the release is
+  built without cgo.
+- POSIX ACLs on parent directories are not checked.

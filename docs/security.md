@@ -35,7 +35,10 @@ ADR-0007, machinarchy ADR-075 §4. Off unless installed
 | Property | Detail |
 |---|---|
 | Trust | **The controller signing key is root** for every task the host's allow list names. With `exec.run` listed, that is any command as root. |
-| Local veto | `/etc/machinarchy/executor/allow`. The controller cannot change it, except by running a root command or upload the host already allows (`exec.run`, `executor.upgrade`). |
+| Local veto | `/etc/machinarchy/executor/allow`. The controller cannot change it, except by running a root command or upload the host already allows (`exec.run`, `executor.upgrade`), or through a `config.apply` scope that lets it write a file with that effect. |
+| Configuration scope | `config.observe` and `config.apply` act only on targets a scope line of the allow list names (ADR-0008). The executor's and agent's binaries, keys, allow list, ledger, state and units are refused whatever the scope. Other files can still weaken them (for example a drop-in for every service, `sudoers`, `ld.so.preload`): **a broad write scope is root.** |
+| File content | Never leaves the host: a result names the differing properties, with old and new values for mode, owner and group only. An allowed scope does reveal whether a path exists and its owner, group and mode. A fingerprint is keyed per plan. |
+| File safety | Every parent directory must be root-owned, not writable by group or others and not a link, so no other user can redirect a write. POSIX ACLs are not checked: one that lets another user write such a directory defeats this. Replacement is a new root-only file renamed into place. |
 | Who can reach it | root and members of `machinarchy-exec` (socket mode `0660`, plus a kernel peer-credential check). `machagent` and chosen SSH logins. |
 | What they can do | Submit requests the controller signed. Not forge, change, replay or redirect them: the service verifies with its own `trusted-keys`, compares its own `host-id` and keeps its own ledger. They can see a request they carry, drop it, or delay it until it expires. |
 | Replies | Unsigned. A compromised carrier can report any outcome, also `privileged_executor_missing` or `..._denied`, and still submit the request until it expires: such an answer is not proof that the task will not run. |
