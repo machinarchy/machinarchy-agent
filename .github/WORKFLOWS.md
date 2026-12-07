@@ -10,13 +10,21 @@ Every action is pinned by commit SHA (the tag is in a comment); Dependabot
 proposes bumps. golangci-lint includes the gosec rules, so there is no
 separate gosec step.
 
-## Required repository secret
+## Required repository secrets
 
-`MY_GITHUB_TOKEN`: a fine-grained PAT (or GitHub App token) for this
-repository with Contents, Issues and Pull requests: read and write. Release
-Please uses it to open and update release PRs and create tags, and `gh` uses
-it to upload the archives. The tag it creates must start `docker.yml`, which
-events made with the default `GITHUB_TOKEN` would not.
+Releases act as a GitHub App: Release Please opens and updates release PRs and
+creates tags, and `gh` uploads the archives. GitHub signs the commits an App
+makes through the API, and the tag it creates starts `docker.yml`, which a tag
+made with the default `GITHUB_TOKEN` would not.
+
+1. Create a GitHub App in the organization, without a webhook, with repository
+   permissions Contents, Issues and Pull requests: Read and write.
+2. Install it on this repository.
+3. Add the Actions secrets `RELEASE_APP_CLIENT_ID` (the App's client ID) and
+   `RELEASE_APP_PRIVATE_KEY` (a private key generated for the App, whole PEM
+   file).
+
+Without both secrets the release job fails. No personal access token is used.
 
 ## Release channels
 
