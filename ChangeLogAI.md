@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-07 — Releases act as a GitHub App
+
+- **Why:** release commits made with a personal token are unsigned, and releases depended on that token.
+- **Changed:** `release.yml` creates short-lived GitHub App tokens for Release Please and for the asset upload; `MY_GITHUB_TOKEN` is no longer used. The App and the `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` secrets must exist before this is merged.
+- **Files:** `.github/workflows/release.yml`, `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** both workflow files parse as YAML. Not run: `actionlint` (not installed), the workflows, `make check` (no code change).
+
 ## 2026-12-07 — CI fix: shellcheck SC2015 in install.sh (branch ai/p46-root-executor)
 
 - **Why:** CI's `shellcheck` failed on an `A && B || die` line; the local 0.11.0 does not report it. Rewritten as an `if`; same behaviour.

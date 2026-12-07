@@ -19,8 +19,11 @@ on:
         description: "Release Git tag"
         value: ${{ jobs.release.outputs.new_release_tag }}
     secrets:
-      MY_GITHUB_TOKEN:
-        description: "PAT or GitHub App token used by Release Please"
+      RELEASE_APP_CLIENT_ID:
+        description: "Client ID of the GitHub App that releases"
+        required: true
+      RELEASE_APP_PRIVATE_KEY:
+        description: "Private key of that GitHub App"
         required: true
 
 permissions:
@@ -65,12 +68,25 @@ jobs:
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "::notice::Release channel: $channel (branch $BRANCH)"
 
+      # GitHub signs the commits an App makes through the API, and the tag an App
+      # creates starts docker.yml.
+      - name: Create the release App token
+        id: app_token
+        if: ${{ !inputs.dry_run }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
       - name: Run Release Please
         id: release_please
         if: ${{ !inputs.dry_run }}
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ secrets.MY_GITHUB_TOKEN }}
+          token: ${{ steps.app_token.outputs.token }}
           config-file: .github/release-please/config.${{ steps.channel.outputs.channel }}.json
           manifest-file: .github/release-please/manifest.${{ steps.channel.outputs.channel }}.json
           target-branch: ${{ github.ref_name }}
@@ -84,7 +100,7 @@ jobs:
         !inputs.dry_run &&
         needs.release.outputs.new_release_published == 'true'
       }}
-    # gh uses MY_GITHUB_TOKEN for the upload; checkout needs read. The
+    # gh uses the release App's token for the upload; checkout needs read. The
     # attestation step signs with the job's OIDC token and stores the
     # attestation: the caller (ci.yml) must grant the same permissions.
     permissions:
@@ -166,9 +182,18 @@ jobs:
           bash -n dist/install.sh
           (cd dist && sha256sum install.sh >> checksums.txt)
 
+      # A token ends with its job, so this one gets its own.
+      - name: Create the release App token
+        id: upload_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Upload archives, binaries and checksums
         env:
-          GH_TOKEN: ${{ secrets.MY_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.upload_token.outputs.token }}
           TAG: ${{ needs.release.outputs.new_release_tag }}
         shell: bash
         run: |
