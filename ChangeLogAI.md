@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-07 — ADR-0007 proposed: root executor service (branch ai/p46-root-executor)
+
+- **Docs only:** machinarchy ADR-075 §4 adds root-running scope, which `AGENTS.md` allows only through an ADR. Proposed, with four decisions for the owner (D1–D4). No code until accepted.
+- **Files:** `docs/architecture/decisions/ADR-0007-root-executor-service.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only. Not run: `make check`, protocol tests, `make vuln`, a systemd host test (no code change).
+
 ## 2026-12-04 — ADR-0006 amendment accepted (branch ai/p44-exec-stdio)
 
 - **Docs only:** the owner accepted the §6–§7 amendment and the `cancel` replay exception; the review markers are removed.
