@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-07 — Protocol types of the configuration tasks (controller roadmap 48.1, ADR-0008)
+
+- **Added:** `configv1.TaskInput`/`DecodeTaskInput`, `TaskOutput` with statuses, error classes and bounds; `agentv1.TaskConfigObserve`/`TaskConfigApply`. Additive; `ProtocolVersion` stays 1. No executor offers the tasks yet.
+- **Files:** `protocol/configv1/{tasks.go,tasks_test.go,doc.go}`, `protocol/agentv1/privileged.go`, `Makefile`, `docs/protocol.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test ./...` in `protocol/`, 30 s of `FuzzDecodeTaskInput`, `go vet ./...`, `golangci-lint run` in `protocol/`.
+
 ## 2026-12-07 — Proposed ADR-0008: configuration tasks and the `file` provider (controller roadmap 48.1)
 
 - **Why:** `AGENTS.md` allows file management only through an ADR.

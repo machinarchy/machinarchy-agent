@@ -372,6 +372,30 @@ express every rule above (duplicates, byte limits, text bounds, integer
 spelling), so the Go functions are the authority. `testdata/` holds valid and
 invalid documents with their expected errors, for every implementation to run.
 
+## Configuration tasks (`config.observe`, `config.apply`)
+
+Privileged tasks of the root executor service only (ADR-0008), sent as a
+privileged `operation.request` or attached `exec.request`. Input is
+`configv1.TaskInput`:
+
+```json
+{"fingerprintKey": "<32 random bytes, base64>",
+ "items": [{"id": "motd", "type": "file", "spec": {}, "fingerprint": "sha256:…"}]}
+```
+
+`fingerprint` is required for `config.apply` and refused for `config.observe`.
+A badly shaped input refuses the task (`DecodeTaskInput`); an unknown type or
+invalid spec fails that item only. Output is `configv1.TaskOutput`: one result
+per item, in order, with the statuses, error classes and bounds of the
+controller's item provider contract.
+
+A task that ran **succeeds** whatever its items report, also when its timeout
+or a stop left items `failed` or `not_run`: the caller reads the items. If the
+connection or session ends, the work stops and the outcome of the task is
+unknown. An agent whose output limit is below the result reports
+`output_too_large` even though items may have changed; keep the default
+64 KiB.
+
 ## What the controller must implement
 
 machinarchy implements this in `internal/agentgateway`.

@@ -7,6 +7,8 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- Protocol: types and task names for `config.observe` and `config.apply`
+  (`configv1.TaskInput`, `TaskOutput`).
 - Protocol: package `configv1`, the `machinarchy.io/config/v1` configuration
   document and the `file` item type with strict decoding, validation, JSON
   Schemas and fixtures. Types only: the agent gains no capability.
