@@ -211,14 +211,38 @@ func TestQueuedPrivilegedCommandsAreBoundedInBytes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	send("over", room)
+	send("over", room+1)
 	if result := h.pub.waitFor(t, "over", agentv1.StatusRejected); result.Code != agentv1.CodeQueueFull {
 		t.Fatalf("over: %+v", result)
 	}
 	// Exactly at the bound it is accepted. Its end is not waited for: writing a
 	// state file of this size is slow under the race detector.
-	send("fits", room-len(`{}`))
+	send("fits", room)
 	if op := h.store.Snapshot().Operations["fits"]; op.Result != nil && op.Result.Code == agentv1.CodeQueueFull {
 		t.Fatalf("at the bound: %+v", op.Result)
+	}
+}
+
+// held answers only when released.
+type held struct{ release chan struct{} }
+
+func (h held) Forward(ctx context.Context, _ []byte, _ string) (agentv1.ExecReply, error) {
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+	}
+	return agentv1.ExecReply{}, forward.ErrReplyLost
+}
+
+// Until it is done, a privileged operation is stored once: as its envelope.
+func TestPrivilegedInputIsNotStoredTwice(t *testing.T) {
+	release := make(chan struct{})
+	h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged = held{release} })
+	defer close(release)
+	cmd := privileged("op-1", agentv1.TaskConfigApply)
+	h.forwardCommand(cmd)
+	op := h.store.Snapshot().Operations["op-1"]
+	if op.Phase == state.PhaseDone || len(op.Input) != 0 || string(op.Envelope) != "signed" {
+		t.Fatalf("stored = %+v", op)
 	}
 }

@@ -57,7 +57,9 @@ func (d *Dispatcher) admit(op *state.Operation, cmd agentv1.Command, envelope []
 	case d.opts.Privileged == nil:
 		return agentv1.CodePrivilegedExecutorMissing
 	}
-	op.Envelope = envelope
+	// The envelope is what gets forwarded and holds the input: keeping a
+	// second copy would only grow the state file.
+	op.Envelope, op.Input = envelope, nil
 	return ""
 }
 
@@ -115,7 +117,7 @@ func privilegedBytes(doc *state.Document) int {
 	total := 0
 	for _, op := range doc.Operations {
 		if op.Phase != state.PhaseDone && len(op.Envelope) > 0 {
-			total += len(op.Envelope) + len(op.Input)
+			total += len(op.Envelope)
 		}
 	}
 	return total

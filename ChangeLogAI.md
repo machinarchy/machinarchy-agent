@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-07 — Queued privileged input stored once; leak test (controller roadmap 48.1)
+
+- **Changed:** the resident agent keeps a waiting privileged operation as its signed envelope only, not also its input; the 8 MiB bound counts envelopes.
+- **Added:** `internal/rootexec/leak_test.go`: configuration tasks, including failing and abandoned ones, leave no goroutine or open file behind.
+- **Files:** `internal/dispatch/{dispatch.go,privileged.go,privileged_test.go}`, `internal/rootexec/leak_test.go`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `make container-test`; `providers`, `rootexec` and `dispatch` tests in a Linux container; the leak test fails with an injected goroutine leak and an injected file leak.
+- **Not covered:** a soak test of the resident agent; heap growth is not asserted.
+
 ## 2026-12-07 — Self-review fixes for the configuration tasks (controller roadmap 48.1)
 
 - **Why:** a review of the branch by its own author found these.
