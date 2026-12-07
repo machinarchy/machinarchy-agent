@@ -276,8 +276,8 @@ The file is 0644 and holds only counts, timestamps and the version.
 Optional ([ADR-0007](../architecture/decisions/ADR-0007-root-executor-service.md)).
 It lets the controller run allowed tasks as root while the agent stays
 unprivileged. Read the [security model](../security.md#root-executor-service-privileged-tasks)
-first. Tested with systemd 255 (Ubuntu 24.04, amd64) in a container, not on a
-separate host.
+first. Tested with systemd 255 on an Ubuntu 24.04 amd64 virtual machine; arm64,
+physical hardware and other distributions have not been tested.
 
 ```bash
 sudo bash install.sh --blob-file agent.blob --privileged --host-id HOST_ID --start

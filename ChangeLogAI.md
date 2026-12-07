@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-07 — Roadmap 46.1: real systemd VM test (branch ai/p46-root-executor)
+
+- **Docs only:** result of the host test on a disposable VirtualBox VM (Ubuntu 24.04.5, kernel 6.8, systemd 255, amd64), with release archives built from `93d6bdb`; the VM was deleted afterwards.
+- **Files:** `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Checks run:** 80 passing cases: the 59 of the container test; `install.sh --privileged` with a blob, its upgrade and `--rollback --privileged` (`curl` stubbed to serve local archives); real SSH sessions (root task, replay, a killed session stopping the program and its child); leftover programs killed and `/tmp` private; `MaxConnections` (ninth connection dropped by systemd, nothing ran, sender exit 1 with no reply); `RuntimeMaxSec` lowered to 5 s (program killed, reply `cancelled`, exit code 143); reboot (socket and agent back, replay still refused). `git diff --check`.
+- **Not run:** `install.sh` downloading a published release; arm64 execution; physical hardware; another distribution or systemd version; the controller; CI; `make systemd-verify`.
+
 ## 2026-12-07 — Roadmap 46.1 security review follow-ups (branch ai/p46-root-executor)
 
 - **Why:** a security review found nothing high or medium; these are its smaller points, accepted by the owner.
