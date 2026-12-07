@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-07 — Proposed ADR-0008: configuration tasks and the `file` provider (controller roadmap 48.1)
+
+- **Why:** `AGENTS.md` allows file management only through an ADR.
+- **Files:** `docs/architecture/decisions/ADR-0008-configuration-tasks-and-the-file-provider.md`, `ChangeLogAI.md`.
+- **Not done:** acceptance (owner); no code.
+- **Checks run:** `git diff --check`. Not run: `make check` (no code change).
+
 ## 2026-12-07 — Configuration document types, `configv1` (controller roadmap 47.1)
 
 - **Why:** the controller and the executor must validate the same `config/v1` shape (controller ADR-077 §3, ADR-079 §1).
