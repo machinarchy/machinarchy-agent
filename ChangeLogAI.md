@@ -2,8 +2,8 @@
 
 ## 2026-12-07 — Roadmap 46.1: open checks closed (branch ai/p46-root-executor)
 
-- **Docs only:** a second security review, of `93d6bdb`, found no new vulnerability and two low points: `HOME=/root` is unwritable under `ProtectHome=true` (confirmed, now documented; behaviour unchanged), and an installer run replaces a unit an operator masked by hand (not reproduced, unchanged). The duplicate section number in the systemd guide is fixed.
-- **Files:** `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Docs only:** a second security review, of `93d6bdb`, found no new vulnerability and two low points: `HOME=/root` is unwritable under `ProtectHome=true` (confirmed, now documented; behaviour unchanged), and an installer run replaces a unit an operator masked by hand (not reproduced, unchanged). The duplicate section number in the systemd guide is fixed, with its links.
+- **Files:** `docs/deployment/systemd.md`, `docs/configuration.md`, `README.md`, `ChangeLogAI.md`.
 - **Checks run:** `make check` (`systemd-analyze` skipped on macOS), protocol tests, `make vuln`; `scripts/verify-systemd-unit.sh` with systemd 255 in a container, no diagnostics; under arm64 emulation on amd64, the binary's `--version` and the `rootexec`, `ephemeral` and `dispatch` tests as root; `ProtectHome=true` with `systemd-run` in a container; `git diff --check`.
 - **Not run:** arm64 hardware or an arm64 systemd host; `install.sh` against a published release; the controller; CI.
 

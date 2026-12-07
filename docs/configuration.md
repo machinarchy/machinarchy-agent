@@ -69,6 +69,6 @@ Suggested alerts: written timestamp older than 3 intervals; `controller_connecte
 settings above.
 
 `machinarchy-agent executor --socket-activated` is the
-[root executor service](deployment/systemd.md#8-root-executor-service-privileged-tasks),
+[root executor service](deployment/systemd.md#9-root-executor-service-privileged-tasks),
 started by systemd only. It has no settings besides its files in
 `/etc/machinarchy/executor`.
