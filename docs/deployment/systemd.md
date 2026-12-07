@@ -271,7 +271,7 @@ The file is 0644 and holds only counts, timestamps and the version.
 | Linux without systemd | amd64/arm64 | Native binary | Not supported by this installer |
 | Windows/macOS | Any | Native binary | Not supported |
 
-## 8. Root executor service (privileged tasks)
+## 9. Root executor service (privileged tasks)
 
 Optional ([ADR-0007](../architecture/decisions/ADR-0007-root-executor-service.md)).
 It lets the controller run allowed tasks as root while the agent stays
@@ -311,6 +311,8 @@ is needed. For SSH hosts, add the login user with
 - Programs run by `exec.run` get `/` as their directory and only `HOME`, `USER`,
   `LOGNAME`, `LANG` and `PATH`: a unit drop-in with `Environment=` does not reach
   them.
+- `ProtectHome=true`: `/root`, which is `HOME`, and `/home` are empty and cannot
+  be written. A program that needs a writable home must set `HOME` itself.
 - Roll back the root executor only: `install.sh --rollback --privileged`.
 - Roll back the agent to a release without this feature only when no privileged
   operation is queued or running: it cannot read such a state file.
