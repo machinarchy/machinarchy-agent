@@ -186,8 +186,8 @@ main() {
   done
   if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
 
-  if [[ -n "${host_id}${controller_key}" ]]; then
-    ((privileged)) && [[ "${action}" == install ]] || die "--host-id and --controller-key are only used with --privileged when installing"
+  if [[ -n "${host_id}${controller_key}" ]] && { ((!privileged)) || [[ "${action}" != install ]]; }; then
+    die "--host-id and --controller-key are only used with --privileged when installing"
   fi
   if ((privileged)) && [[ "${action}" == uninstall ]]; then die "--uninstall always removes the root executor; drop --privileged"; fi
 

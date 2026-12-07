@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-07 — CI fix: shellcheck SC2015 in install.sh (branch ai/p46-root-executor)
+
+- **Why:** CI's `shellcheck` failed on an `A && B || die` line; the local 0.11.0 does not report it. Rewritten as an `if`; same behaviour.
+- **Files:** `scripts/install.sh`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS); the option refusals in a container with stubbed tools; unit verification as a non-root user with systemd 255 in a container. Not run: CI's `shellcheck` version.
+
 ## 2026-12-07 — Roadmap 46.1: open checks closed (branch ai/p46-root-executor)
 
 - **Docs only:** a second security review, of `93d6bdb`, found no new vulnerability and two low points: `HOME=/root` is unwritable under `ProtectHome=true` (confirmed, now documented; behaviour unchanged), and an installer run replaces a unit an operator masked by hand (not reproduced, unchanged). The duplicate section number in the systemd guide is fixed, with its links.
