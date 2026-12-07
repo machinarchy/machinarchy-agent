@@ -66,19 +66,26 @@ func homeDir() string {
 
 // runAttached runs the program while the session stays open and replies once.
 func (e *executor) runAttached(dir *stateDir, request *agentv1.ExecRequest, argv []string) *agentv1.ExecReply {
+	reply := e.reply(request.CommandID)
+	run := e.attached(reply, program{
+		argv: argv, env: os.Environ(), dir: homeDir(),
+		timeout: time.Duration(request.Launch.TimeoutSeconds) * time.Second,
+	})
+	dir.logTask(e.now(), request.Launch.Task, request.OperationID, outcome(run.exitCode, run.timedOut, run.cancelled))
+	return reply
+}
+
+// attached runs p while the session stays open and puts its end in reply.
+func (e *executor) attached(reply *agentv1.ExecReply, p program) result {
 	stop, done := e.watchSession()
 	stdout, stderr := &capture{}, &capture{}
-	run := runProgram(program{
-		argv: argv, env: os.Environ(), dir: homeDir(), stdout: stdout, stderr: stderr,
-		timeout: time.Duration(request.Launch.TimeoutSeconds) * time.Second, killGrace: e.killGrace, stop: stop,
-	})
+	p.stdout, p.stderr, p.stop, p.killGrace = stdout, stderr, stop, e.killGrace
+	run := runProgram(p)
 	done()
-	dir.logTask(e.now(), request.Launch.Task, request.OperationID, outcome(run.exitCode, run.timedOut, run.cancelled))
-	reply := e.reply(request.CommandID)
 	reply.State, reply.ExitCode = agentv1.ExecStateExited, &run.exitCode
 	reply.TimedOut, reply.Cancelled = run.timedOut, run.cancelled
 	reply.Stdout, reply.Stderr = stdout.stream(), stderr.stream()
-	return reply
+	return run
 }
 
 // watchSession returns a channel closed when the session ends early: a signal

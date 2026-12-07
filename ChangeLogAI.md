@@ -1,5 +1,46 @@
 # AI Change Log
 
+## 2026-12-07 — CI fix: shellcheck SC2015 in install.sh (branch ai/p46-root-executor)
+
+- **Why:** CI's `shellcheck` failed on an `A && B || die` line; the local 0.11.0 does not report it. Rewritten as an `if`; same behaviour.
+- **Files:** `scripts/install.sh`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS); the option refusals in a container with stubbed tools; unit verification as a non-root user with systemd 255 in a container. Not run: CI's `shellcheck` version.
+
+## 2026-12-07 — Roadmap 46.1: open checks closed (branch ai/p46-root-executor)
+
+- **Docs only:** a second security review, of `93d6bdb`, found no new vulnerability and two low points: `HOME=/root` is unwritable under `ProtectHome=true` (confirmed, now documented; behaviour unchanged), and an installer run replaces a unit an operator masked by hand (not reproduced, unchanged). The duplicate section number in the systemd guide is fixed, with its links.
+- **Files:** `docs/deployment/systemd.md`, `docs/configuration.md`, `README.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), protocol tests, `make vuln`; `scripts/verify-systemd-unit.sh` with systemd 255 in a container, no diagnostics; under arm64 emulation on amd64, the binary's `--version` and the `rootexec`, `ephemeral` and `dispatch` tests as root; `ProtectHome=true` with `systemd-run` in a container; `git diff --check`.
+- **Not run:** arm64 hardware or an arm64 systemd host; `install.sh` against a published release; the controller; CI.
+
+## 2026-12-07 — Roadmap 46.1: real systemd VM test (branch ai/p46-root-executor)
+
+- **Docs only:** result of the host test on a disposable VirtualBox VM (Ubuntu 24.04.5, kernel 6.8, systemd 255, amd64), with release archives built from `93d6bdb`; the VM was deleted afterwards.
+- **Files:** `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Checks run:** 80 passing cases: the 59 of the container test; `install.sh --privileged` with a blob, its upgrade and `--rollback --privileged` (`curl` stubbed to serve local archives); real SSH sessions (root task, replay, a killed session stopping the program and its child); leftover programs killed and `/tmp` private; `MaxConnections` (ninth connection dropped by systemd, nothing ran, sender exit 1 with no reply); `RuntimeMaxSec` lowered to 5 s (program killed, reply `cancelled`, exit code 143); reboot (socket and agent back, replay still refused). `git diff --check`.
+- **Not run:** `install.sh` downloading a published release; arm64 execution; physical hardware; another distribution or systemd version; the controller; CI; `make systemd-verify`.
+
+## 2026-12-07 — Roadmap 46.1 security review follow-ups (branch ai/p46-root-executor)
+
+- **Why:** a security review found nothing high or medium; these are its smaller points, accepted by the owner.
+- **What:** the allow-list template works when a line is uncommented and marks `executor.upgrade` as root-equivalent; a plain upgrade no longer re-enables the socket; a ledger entry appears only with its expiry set; root programs get a fixed environment (a caller-controlled `REMOTE_ADDR` was **not** reproduced on systemd 255); unsigned replies documented.
+- **Files:** `scripts/install-systemd.sh`, `internal/ephemeral/{statedir.go,privileged_test.go}`, `internal/rootexec/{service.go,service_test.go}`, `docs/{security.md,deployment/systemd.md}`, ADR-0007, `ChangeLogAI.md`.
+- **Checks run:** `make check`, protocol tests, `make vuln`, golangci-lint for linux amd64 and arm64, Linux container tests (root: all; uid 1000: `rootexec`, `ephemeral`), and the systemd 255 container test with 59 passing cases including the new ones. Not run: a real systemd host, a real SSH session, arm64 execution, fuzzing (protocol unchanged), CI.
+
+## 2026-12-07 — Roadmap 46.1: root executor service (branch ai/p46-root-executor)
+
+- **Why:** machinarchy ADR-075 §4; the owner accepted ADR-0007 with D1–D4 as proposed.
+- **What:** `privileged`/`host_id` wire fields, codes and the tasks `executor.probe`, `executor.upgrade`; the root service (`internal/rootexec`, `machinarchy-agent executor --socket-activated`); forwarding from the resident agent and `exec --stdio` (`internal/forward`); socket and service units; `install.sh --privileged`, uninstall, `--rollback --privileged`, packaging.
+- **Files:** `protocol/agentv1/{messages.go,exec.go,privileged.go,*_test.go,testdata/privileged_*}`, `internal/{rootexec,forward}/`, `internal/ephemeral/{ephemeral.go,attached.go,privileged.go,root.go,privileged_test.go}`, `internal/dispatch/{dispatch.go,privileged.go,privileged_test.go}`, `internal/{state/state.go,app/app.go}`, `cmd/machinarchy-agent/{main.go,executor.go}`, `deployments/systemd/machinarchy-executor{.socket,@.service}`, `scripts/{install,install-systemd,uninstall-systemd,rollback-systemd,package-release,test-install,test-release-package,verify-systemd-unit}.sh`, `Makefile`, `AGENTS.md`, ADR-0007, `docs/{protocol,security,runbook,configuration}.md`, `docs/deployment/systemd.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed on macOS, skipped there); `cd protocol && go test ./...` passes; `make vuln` finds nothing; golangci-lint for linux/amd64 and arm64; six protocol fuzz targets 20 s each; Linux amd64 container tests as root (all packages) and uid 1000 (race). Privileged Docker container with systemd 255 (Ubuntu 24.04), no network: install, socket and file modes, unit verification, the resident agent against the fake controller over TLS, `exec --stdio` as a login user, every refusal, `executor.upgrade`, rollback, installer upgrade, uninstall and purge.
+- **Not run:** a real (non-container) systemd host or VM; an SSH session (the executor ran under `runuser`); `install.sh` downloading a published release; arm64 execution; `RuntimeMaxSec` and `MaxConnections` limits; the controller; CI; `make systemd-verify`.
+
+## 2026-12-07 — ADR-0007 proposed: root executor service (branch ai/p46-root-executor)
+
+- **Docs only:** machinarchy ADR-075 §4 adds root-running scope, which `AGENTS.md` allows only through an ADR. Proposed, with four decisions for the owner (D1–D4). No code until accepted.
+- **Files:** `docs/architecture/decisions/ADR-0007-root-executor-service.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check` only. Not run: `make check`, protocol tests, `make vuln`, a systemd host test (no code change).
+
 ## 2026-12-04 — ADR-0006 amendment accepted (branch ai/p44-exec-stdio)
 
 - **Docs only:** the owner accepted the §6–§7 amendment and the `cancel` replay exception; the review markers are removed.

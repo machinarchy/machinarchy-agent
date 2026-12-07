@@ -1,7 +1,9 @@
 // Package ephemeral is the one-request executor behind
 // `machinarchy-agent exec --stdio` (ADR-0006). It needs no enrolment,
 // configuration file or broker, and opens no listener. It is the only place
-// that can run exec.run; the resident agent does not import it.
+// that can run exec.run (the root executor service of ADR-0007 reuses it
+// through Ledger and RunAttached); the resident agent does not import it.
+// Privileged requests are forwarded to that service and never run here.
 package ephemeral
 
 import (
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/internal/capabilities"
+	"github.com/machinarchy/machinarchy-agent/internal/forward"
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 )
 
@@ -55,6 +58,8 @@ type executor struct {
 	supported bool
 	killGrace time.Duration
 	keepAlive time.Duration
+	// privileged reaches the root executor service.
+	privileged forward.Client
 	// selfPath and selectSupervisor serve detached runs.
 	selfPath         func() (string, error)
 	selectSupervisor func() string
@@ -90,7 +95,11 @@ func (e *executor) run() int {
 		e.write(e.refusal("", agentv1.RefusalInvalidRequest, "invalid --host-id or --state-root"))
 		return ExitUsage
 	}
-	return e.write(e.handle())
+	reply := e.handle()
+	if reply == nil {
+		return ExitNoReply // the outcome is unknown
+	}
+	return e.write(reply)
 }
 
 func (e *executor) handle() *agentv1.ExecReply {
@@ -101,7 +110,7 @@ func (e *executor) handle() *agentv1.ExecReply {
 	if err != nil {
 		return e.refusal("", agentv1.RefusalInvalidRequest, "the request could not be read within its size and time limits")
 	}
-	request, refused := e.open(input)
+	request, envelope, refused := e.open(input)
 	if refused != nil {
 		return refused
 	}
@@ -114,6 +123,10 @@ func (e *executor) handle() *agentv1.ExecReply {
 		default:
 			return e.refusal(request.CommandID, agentv1.RefusalExpired, err.Error())
 		}
+	}
+	// Before anything local: a privileged request never runs unprivileged.
+	if request.Privileged {
+		return e.forward(&request, envelope)
 	}
 	var argv []string
 	if request.Action == agentv1.ExecActionLaunch {
@@ -190,7 +203,7 @@ func (e *executor) readInput() ([]byte, error) {
 	}
 }
 
-func (e *executor) open(input []byte) (agentv1.ExecRequest, *agentv1.ExecReply) {
+func (e *executor) open(input []byte) (agentv1.ExecRequest, []byte, *agentv1.ExecReply) {
 	var request agentv1.ExecRequest
 	var key ed25519.PublicKey
 	key, envelope, err := agentv1.SplitExecInput(input)
@@ -199,13 +212,13 @@ func (e *executor) open(input []byte) (agentv1.ExecRequest, *agentv1.ExecReply) 
 	}
 	switch {
 	case err == nil:
-		return request, nil
+		return request, envelope, nil
 	case errors.Is(err, agentv1.ErrUnsupportedVersion):
-		return request, e.refusal("", agentv1.RefusalUnsupportedVersion, "this executor speaks another protocol version")
+		return request, nil, e.refusal("", agentv1.RefusalUnsupportedVersion, "this executor speaks another protocol version")
 	case errors.Is(err, agentv1.ErrInvalidSignature):
-		return request, e.refusal("", agentv1.RefusalBadSignature, "signature does not verify")
+		return request, nil, e.refusal("", agentv1.RefusalBadSignature, "signature does not verify")
 	default:
-		return request, e.refusal("", agentv1.RefusalInvalidRequest, "the request is not a valid exec request")
+		return request, nil, e.refusal("", agentv1.RefusalInvalidRequest, "the request is not a valid exec request")
 	}
 }
 

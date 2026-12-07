@@ -19,7 +19,11 @@ the read-only `system.packages` inventory (ADR-0005), and opt-in
 `service.status` / `service.control` for exact local systemd unit allowlists
 (start, stop, restart only). Ephemeral mode (`exec --stdio`, ADR-0006) offers
 only `exec.run` (argv to `execve`, no shell added) and `system.facts`. The
-resident agent must refuse `exec.run`. Shell, script or any other command
+resident agent must refuse `exec.run`. The **root executor service**
+(ADR-0007) offers only `system.facts`, `executor.probe`, `executor.upgrade` and
+attached `exec.run` (from ephemeral mode), each only when in the host's allow
+list. The resident agent runs none of these as root itself and never forwards
+`exec.run`. Shell, script or any other command
 execution, package or file management, users, firewall, network or Kubernetes
 features need an explicit product decision recorded as an ADR.
 
@@ -35,6 +39,8 @@ features need an explicit product decision recorded as an ADR.
 | `internal/dispatch` | Execution, recovery, result outbox |
 | `internal/capabilities` | Host capabilities |
 | `internal/ephemeral` | `exec --stdio`: one signed request, replay ledger, detached runs (ADR-0006) |
+| `internal/rootexec` | Root executor service: one signed privileged request per connection (ADR-0007) |
+| `internal/forward` | Client of the root executor socket |
 | `internal/fakecontroller` | Reference controller for integration tests |
 
 Do not create a catch-all package. Keep packages small and avoid dependency

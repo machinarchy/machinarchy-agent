@@ -77,7 +77,7 @@ for arch in amd64 arm64; do
   pkg="machinarchy-agent_${version}_linux_${arch}"
   mkdir -p "${tmp}/pkg/${pkg}"
   for s in install-systemd uninstall-systemd rollback-systemd; do
-    printf '#!/usr/bin/env bash\necho "%s $*" >> "${STUB_LOG}"\n' "${s}" >"${tmp}/pkg/${pkg}/${s}.sh"
+    printf '#!/usr/bin/env bash\necho "%s $*" >> "${STUB_LOG}"\n[[ -z "${STUB_FAIL:-}" ]]\n' "${s}" >"${tmp}/pkg/${pkg}/${s}.sh"
     chmod 0755 "${tmp}/pkg/${pkg}/${s}.sh"
   done
   tar -czf "${fixture}/${pkg}.tar.gz" -C "${tmp}/pkg" "${pkg}"
@@ -129,5 +129,22 @@ grep -q '^uninstall-systemd --purge --yes$' "${STUB_LOG}" || fail "uninstall arg
 run --version "${version}" --rollback >/dev/null || fail "rollback failed"
 grep -q '^rollback-systemd' "${STUB_LOG}" || fail "rollback script not run"
 expect_fail "only used when installing" run --version "${version}" --rollback --blob-file "${tmp}/good.blob"
+
+: >"${STUB_LOG}"
+run --version "${version}" --rollback --privileged >/dev/null || fail "privileged rollback failed"
+grep -q '^rollback-systemd --privileged$' "${STUB_LOG}" || fail "rollback --privileged not passed"
+expect_fail "only used with --privileged" run --version "${version}" --host-id host-1
+expect_fail "always removes the root executor" run --version "${version}" --uninstall --privileged
+# With a blob the key comes from it. install.sh would then write to /etc, so the
+# stubbed installer fails to stop it there.
+: >"${STUB_LOG}"
+STUB_FAIL=1 run --version "${version}" --blob-file "${tmp}/good.blob" --privileged --host-id host-1 >/dev/null 2>&1 && fail "stub should fail"
+grep -q '^install-systemd --privileged --host-id host-1 --controller-key AbC+/=,dEf=$' "${STUB_LOG}" || fail "blob key not passed"
+: >"${STUB_LOG}"
+run --version "${version}" --privileged --host-id host-1 --controller-key KEY= >/dev/null 2>&1 || fail "privileged install failed"
+grep -q '^install-systemd --privileged --host-id host-1 --controller-key KEY=$' "${STUB_LOG}" || fail "privileged args not passed"
+: >"${STUB_LOG}"
+run --version "${version}" >/dev/null 2>&1 || fail "plain install failed"
+grep -q '^install-systemd $' "${STUB_LOG}" || fail "a plain install must not ask for the root executor"
 
 echo "install.sh tests passed."

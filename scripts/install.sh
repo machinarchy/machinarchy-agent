@@ -2,8 +2,9 @@
 # Machinarchy Agent installer. Published as a release asset next to the archives.
 #
 #   sudo bash install.sh --version vX.Y.Z --blob-file agent.blob [--start]
+#   sudo bash install.sh --version vX.Y.Z --blob-file agent.blob --privileged --host-id ID
 #   sudo bash install.sh --version vX.Y.Z --uninstall [--purge [--yes]]
-#   sudo bash install.sh --version vX.Y.Z --rollback
+#   sudo bash install.sh --version vX.Y.Z --rollback [--privileged]
 #
 # The install blob (printed by `machinarchy hosts add --agent`) holds a one-time
 # token. It is read from a file or standard input, never from the command line.
@@ -24,13 +25,19 @@ usage() {
   cat <<'USAGE'
 Usage:
   sudo bash install.sh --version TAG [--blob-file FILE | --blob-stdin] [--start]
+                       [--privileged [--host-id ID] [--controller-key KEY[,KEY]]]
   sudo bash install.sh --version TAG --uninstall [--purge [--yes]]
-  sudo bash install.sh --version TAG --rollback
+  sudo bash install.sh --version TAG --rollback [--privileged]
 
 --version   Release tag to install (defaults to the tag this script was released with).
 --blob-file Read the install blob from FILE. --blob-stdin reads it from standard input.
             The blob is never accepted as an argument.
 --start     Enable and start the service after installing.
+--privileged
+            Also install the root executor service, with an empty allow list.
+            The first time it needs --host-id (the host's ID in the controller)
+            and the controller key, from the blob or --controller-key.
+            With --rollback, restore the previous root executor only.
 USAGE
 }
 
@@ -152,6 +159,7 @@ fetch_release() {
 
 main() {
   local version="${DEFAULT_VERSION}" blob_source="" action=install start=0 purge=0 yes=0 dir
+  local privileged=0 host_id="" controller_key=""
   while (($#)); do
     case "$1" in
       --version) [[ $# -ge 2 ]] || die "--version needs a value"; version="$2"; shift 2 ;;
@@ -162,6 +170,9 @@ main() {
       --rollback) action=rollback; shift ;;
       --purge) purge=1; shift ;;
       --yes) yes=1; shift ;;
+      --privileged) privileged=1; shift ;;
+      --host-id) [[ $# -ge 2 ]] || die "--host-id needs a value"; host_id="$2"; shift 2 ;;
+      --controller-key) [[ $# -ge 2 ]] || die "--controller-key needs a value"; controller_key="$2"; shift 2 ;;
       -h|--help) usage; exit 0 ;;
       *) usage >&2; die "unknown argument: $1 (the blob is never passed as an argument)" ;;
     esac
@@ -174,6 +185,11 @@ main() {
     command -v "${tool}" >/dev/null 2>&1 || die "required command not found: ${tool}"
   done
   if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
+
+  if [[ -n "${host_id}${controller_key}" ]] && { ((!privileged)) || [[ "${action}" != install ]]; }; then
+    die "--host-id and --controller-key are only used with --privileged when installing"
+  fi
+  if ((privileged)) && [[ "${action}" == uninstall ]]; then die "--uninstall always removes the root executor; drop --privileged"; fi
 
   local settings=""
   if [[ -n "${blob_source}" ]]; then
@@ -192,11 +208,25 @@ main() {
       "${dir}/uninstall-systemd.sh" ${args[@]+"${args[@]}"}
       exit 0 ;;
     rollback)
-      "${dir}/rollback-systemd.sh"
+      local rollback_args=()
+      ((privileged)) && rollback_args+=(--privileged)
+      "${dir}/rollback-systemd.sh" ${rollback_args[@]+"${rollback_args[@]}"}
       exit 0 ;;
   esac
 
-  "${dir}/install-systemd.sh"
+  local install_args=() line
+  if ((privileged)); then
+    install_args+=(--privileged)
+    [[ -z "${host_id}" ]] || install_args+=(--host-id "${host_id}")
+    # The controller's public key, which the root executor trusts.
+    if [[ -z "${controller_key}" ]]; then
+      while IFS= read -r line; do
+        [[ "${line}" == MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=* ]] && controller_key="${line#*=}"
+      done <<<"${settings}"
+    fi
+    [[ -z "${controller_key}" ]] || install_args+=(--controller-key "${controller_key}")
+  fi
+  "${dir}/install-systemd.sh" ${install_args[@]+"${install_args[@]}"}
   if [[ -n "${settings}" ]]; then
     apply_blob "${settings}" "${CONFIG_DIR}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
     echo "Configuration written to ${CONFIG_DIR}/agent.env; one-time token in ${CONFIG_DIR}/enrollment.token."

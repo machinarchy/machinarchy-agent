@@ -67,3 +67,8 @@ Suggested alerts: written timestamp older than 3 intervals; `controller_connecte
 `machinarchy-agent exec --stdio --host-id ID [--state-root DIR]` is
 [ephemeral mode](protocol.md#ephemeral-mode-exec---stdio): it reads none of the
 settings above.
+
+`machinarchy-agent executor --socket-activated` is the
+[root executor service](deployment/systemd.md#9-root-executor-service-privileged-tasks),
+started by systemd only. It has no settings besides its files in
+`/etc/machinarchy/executor`.

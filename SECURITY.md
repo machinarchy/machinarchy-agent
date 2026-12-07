@@ -31,6 +31,9 @@ payloads.
 - Service management is opt-in, exact-allowlist based and constrained by the
   Agent OS identity and host systemd/Polkit policy.
 - Secrets and sensitive operation output must never be written to logs.
+- The optional root executor service listens on a local Unix socket for its
+  group only and runs only controller-signed tasks the host allows
+  ([docs/security.md](docs/security.md#root-executor-service-privileged-tasks)).
 - No inbound listener is required by the current architecture.
 - The agent holds no broker address or credential. The controller's gateway
   must bind each command stream to the agent identity proven by a signed,

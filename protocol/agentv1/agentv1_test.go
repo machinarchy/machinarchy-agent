@@ -221,6 +221,13 @@ func TestGoldenWireFormat(t *testing.T) {
 			return bytes.TrimSpace(framed), err
 		},
 		"command.json": func() ([]byte, error) { return Seal(controller, KindCommand, sampleCommand()) },
+		"privileged_command.json": func() ([]byte, error) {
+			return Seal(controller, KindCommand, samplePrivilegedCommand())
+		},
+		"privileged_exec_request.stdin": func() ([]byte, error) {
+			input, err := SealExec(controller, samplePrivilegedExecRequest())
+			return bytes.TrimSuffix(input, []byte("\n")), err
+		},
 		"register_response.json": func() ([]byte, error) {
 			return Seal(controller, KindRegisterResponse, &RegisterResponse{ProtocolVersion: 1, RequestID: "req-1", AgentID: "agent-1",
 				HostID: "host-1", Lease: &Lease{LeaseID: "lease-1", ExpiresAt: fixedTime.Add(time.Minute), HeartbeatIntervalMillis: 15000}})

@@ -67,14 +67,14 @@ check: fmt-check tidy-check vet test-race lint build deployment-check ## Run all
 # Ubuntu 24.04 (systemd 255), pinned by digest like the Dockerfile's bases.
 SYSTEMD_VERIFY_IMAGE ?= ubuntu@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8
 
-systemd-verify: ## Run systemd-analyze verify on the unit (in a container when this host has no systemd); any diagnostic fails
+systemd-verify: ## Run systemd-analyze verify on the units (in a container when this host has no systemd); any diagnostic fails
 	@if command -v systemd-analyze >/dev/null 2>&1; then \
 		./scripts/verify-systemd-unit.sh 2>&1 | tee .systemd-verify.log; \
 	else \
 		docker run --rm -v "$(CURDIR):/src:ro" -w /src $(SYSTEMD_VERIFY_IMAGE) bash -c \
 			'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd >/dev/null 2>&1 && systemd --version | head -1 && ./scripts/verify-systemd-unit.sh' 2>&1 | tee .systemd-verify.log; \
 	fi; \
-	if grep -q '\.service:[0-9]' .systemd-verify.log || ! grep -q 'verification passed' .systemd-verify.log; then \
+	if grep -qE '\.(service|socket):[0-9]' .systemd-verify.log || ! grep -q 'verification passed' .systemd-verify.log; then \
 		rm -f .systemd-verify.log; echo "systemd-analyze reported problems in the unit." >&2; exit 1; \
 	fi; \
 	rm -f .systemd-verify.log

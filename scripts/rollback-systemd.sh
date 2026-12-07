@@ -8,9 +8,38 @@ readonly BACKUP_DIR="/usr/local/lib/machinarchy-agent"
 readonly BACKUP_BIN="${BACKUP_DIR}/machinarchy-agent.previous"
 readonly BACKUP_UNIT="${BACKUP_DIR}/machinarchy-agent.service.previous"
 
+readonly EXEC_BIN="/usr/local/libexec/machinarchy/executor"
+
+privileged=0
+case "${1:-}" in
+  "") ;;
+  --privileged) privileged=1 ;;
+  -h|--help)
+    echo "Usage: sudo ./rollback-systemd.sh [--privileged]"
+    echo "Default: restore the previous agent. --privileged: restore the previous root executor only."
+    exit 0 ;;
+  *) echo "Unknown argument: $1" >&2; exit 2 ;;
+esac
+
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Run this script as root." >&2
   exit 1
+fi
+
+if ((privileged)); then
+  # Each connection starts a new process, so nothing needs a restart.
+  for path in "${EXEC_BIN}" "${EXEC_BIN}.previous"; do
+    [[ -f "${path}" ]] || { echo "Required rollback file is missing: ${path}" >&2; exit 1; }
+  done
+  exec_dir="$(dirname -- "${EXEC_BIN}")"
+  temp_current="$(mktemp "${exec_dir}/.current.XXXXXX")"
+  temp_previous="$(mktemp "${exec_dir}/.rollback.XXXXXX")"
+  install -o root -g root -m 0755 "${EXEC_BIN}" "${temp_current}"
+  install -o root -g root -m 0755 "${EXEC_BIN}.previous" "${temp_previous}"
+  mv -f -- "${temp_previous}" "${EXEC_BIN}"
+  mv -f -- "${temp_current}" "${EXEC_BIN}.previous"
+  echo "Root executor rolled back. The replaced build is retained as the next rollback target."
+  exit 0
 fi
 for path in "${BIN_DEST}" "${UNIT_DEST}" "${BACKUP_BIN}" "${BACKUP_UNIT}"; do
   [[ -f "${path}" ]] || { echo "Required rollback file is missing: ${path}" >&2; exit 1; }

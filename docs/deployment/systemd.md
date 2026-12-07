@@ -5,7 +5,7 @@ systemd. No distribution is tested or certified. `install.sh` needs `bash`,
 `curl`, `tar`, `sha256sum`, `base64`, `systemctl`, `getent`, `groupadd` and
 `useradd`.
 
-The release archive contains the binary, systemd unit, environment
+The release archive contains the binary, systemd units, environment
 file template, installer, uninstaller, rollback helper and this guide.
 
 ## 1. Download and verify a release
@@ -270,3 +270,53 @@ The file is 0644 and holds only counts, timestamps and the version.
 | Linux with systemd | 64-bit ARM (`arm64`) | Native binary | Release target |
 | Linux without systemd | amd64/arm64 | Native binary | Not supported by this installer |
 | Windows/macOS | Any | Native binary | Not supported |
+
+## 9. Root executor service (privileged tasks)
+
+Optional ([ADR-0007](../architecture/decisions/ADR-0007-root-executor-service.md)).
+It lets the controller run allowed tasks as root while the agent stays
+unprivileged. Read the [security model](../security.md#root-executor-service-privileged-tasks)
+first. Tested with systemd 255 on an Ubuntu 24.04 amd64 virtual machine; arm64,
+physical hardware and other distributions have not been tested.
+
+```bash
+sudo bash install.sh --blob-file agent.blob --privileged --host-id HOST_ID --start
+```
+
+`HOST_ID` is the host's ID in the controller; the blob does not carry it. On an
+installed agent, without a blob, add `--controller-key KEY` (or `KEY1,KEY2`).
+From an extracted archive, pass the same options to `install-systemd.sh`, with
+`--controller-key`.
+
+It creates the group `machinarchy-exec`, adds `machagent`, and installs:
+
+| Path | Content |
+|---|---|
+| `/usr/local/libexec/machinarchy/executor` | a root-owned copy of the binary (`.previous` after an upgrade) |
+| `/etc/machinarchy/executor/trusted-keys` | controller public keys, one per line |
+| `/etc/machinarchy/executor/host-id` | this host's ID |
+| `/etc/machinarchy/executor/allow` | allowed task names, one per line; **empty** |
+| `/var/lib/machinarchy-executor` | replay ledger, task log, probe file |
+| `machinarchy-executor.socket`, `machinarchy-executor@.service` | the socket at `/run/machinarchy/executor.sock` and one instance per connection |
+
+Nothing runs until you name tasks: `sudoedit /etc/machinarchy/executor/allow`
+(`executor.probe`, `executor.upgrade`, `system.facts`, `exec.run`). No restart
+is needed. For SSH hosts, add the login user with
+`sudo usermod -aG machinarchy-exec USER`; it applies to new sessions.
+
+- Check: a privileged `executor.probe` from the controller, then
+  `journalctl -u 'machinarchy-executor@*'`.
+- Upgrade: any later installer run also upgrades the root executor. It does not
+  re-enable a socket you disabled.
+- Programs run by `exec.run` get `/` as their directory and only `HOME`, `USER`,
+  `LOGNAME`, `LANG` and `PATH`: a unit drop-in with `Environment=` does not reach
+  them.
+- `ProtectHome=true`: `/root`, which is `HOME`, and `/home` are empty and cannot
+  be written. A program that needs a writable home must set `HOME` itself.
+- Roll back the root executor only: `install.sh --rollback --privileged`.
+- Roll back the agent to a release without this feature only when no privileged
+  operation is queued or running: it cannot read such a state file.
+- Controller key rotation: edit `trusted-keys` too, in the same steps as the
+  agent ([runbook](../runbook.md#controller-signing-key-rotation)).
+- Uninstall removes the socket, units and root binary; `--purge` also removes
+  its configuration, state and group.

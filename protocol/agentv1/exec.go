@@ -90,12 +90,16 @@ type ExecRequest struct {
 	Launch *ExecLaunch `json:"launch,omitempty"`
 	// Status is optional for status and not allowed otherwise.
 	Status *ExecStatusQuery `json:"status,omitempty"`
+	// Privileged sends the request to the host's root executor service
+	// (ADR-0007). It never runs unprivileged.
+	Privileged bool `json:"privileged,omitempty"`
 }
 
 // ExecLaunch starts one task.
 type ExecLaunch struct {
 	// Task is TaskExecRun (input ExecRunInput) or CapabilitySystemFacts
-	// (input {}).
+	// (input {}); a privileged request may also name TaskExecutorProbe or
+	// TaskExecutorUpgrade.
 	Task           string          `json:"task"`
 	Input          json.RawMessage `json:"input"`
 	TimeoutSeconds int             `json:"timeout_seconds"`

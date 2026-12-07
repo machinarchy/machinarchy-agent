@@ -275,6 +275,60 @@ reachable user manager, `systemd-run --user`; otherwise `setsid`) and replies
 **Versions.** The controller supports executor protocol N and N-1. Decoding is
 strict: a new field in a request is refused by an older executor.
 
+## Privileged tasks (root executor service)
+
+ADR-0007. A task is privileged only when its signed request says so:
+
+| Request | Fields |
+|---|---|
+| `command`, `operation.request` only | `privileged: true` and `host_id` (both or neither) |
+| `exec.request` | `privileged: true`; `host_id` as always |
+
+Both fields are omitted when unset, so `ProtocolVersion` stays 1. An older agent
+or executor rejects them as unknown fields: it never runs a privileged task
+unprivileged. A resident agent that old discards the command without a result,
+so check its version first.
+
+The agent, or `exec --stdio`, forwards the signed envelope unchanged (without
+the key line) to `/run/machinarchy/executor.sock`. It never runs it itself, and
+an unprivileged request never goes there.
+
+| Task | Input | Output | Resident agent | `exec --stdio` |
+|---|---|---|---|---|
+| `executor.probe` | `{}` | `ExecutorProbe` | yes | yes |
+| `executor.upgrade` | `ExecutorUpgradeInput` (`sha256`, `size` up to `MaxExecutorBytes`) | `ExecutorUpgrade` | yes | yes |
+| `system.facts` | `{}` | `SystemFacts` | no | yes |
+| `exec.run` | `ExecRunInput` | exit status and output, as attached | no | yes |
+
+Only an attached `launch` is accepted: `detach`, `status`, `cancel` and
+`cleanup` are refused as `invalid_request`.
+
+**On the socket** (one connection, one request): the envelope as one line of
+JSON; for `executor.upgrade`, then exactly `size` bytes, which are the sender's
+own executable; then the sender half-closes. The service answers with empty
+keep-alive lines and one framed `ExecReply`. Closing the connection stops a
+running program. The service checks the caller's group, the signature against
+its own trusted keys, the host ID, the validity window, its replay ledger and
+its allow list, in that order.
+
+**Results.** Over `exec --stdio` the reply is the service's (its
+`executor_version` is the root executor's); no reply means unknown. The resident
+agent turns it into a `Result`:
+
+| Outcome | `status` | `code` |
+|---|---|---|
+| no socket | `rejected` | `privileged_executor_missing` |
+| socket closed to the caller, or caller not in `machinarchy-exec` | `rejected` | `privileged_executor_denied` |
+| task not in the host's allow list | `rejected` | `task_not_allowed_on_host` |
+| another refusal | `rejected` | the refusal code (`bad_signature`, `wrong_target`, `expired`, `replayed`, …) |
+| sent, no reply (also on cancel or timeout in the agent) | `unknown` | `privileged_reply_lost` |
+| sent, agent shutting down | `unknown` | `agent_shutdown` |
+| exit status, output | as for local operations | |
+| privileged task the resident agent does not forward | `rejected` | `capability_unavailable` |
+
+The same four codes are `ExecRefusal.Code` values. `executor.probe` and
+`executor.upgrade` are not advertised capabilities.
+
 ## What the controller must implement
 
 machinarchy implements this in `internal/agentgateway`.

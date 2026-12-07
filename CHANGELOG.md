@@ -5,6 +5,20 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Added
+
+- Optional **root executor service** (ADR-0007), systemd Linux amd64/arm64:
+  `install.sh --privileged --host-id ID` installs a socket-activated root copy of
+  the agent with its own trusted keys, replay ledger and an empty allow list.
+  The resident agent and `exec --stdio` forward tasks marked privileged to it;
+  the agent unit keeps `NoNewPrivileges=true`. New tasks `executor.probe` and
+  `executor.upgrade`. **For the tasks a host allows, the controller signing key
+  is root.**
+- Protocol: `privileged` and `host_id` on commands, `privileged` on
+  `exec.request`, and the codes `privileged_executor_missing`,
+  `privileged_executor_denied`, `task_not_allowed_on_host` and
+  `privileged_reply_lost`; additive, `ProtocolVersion` stays 1.
+
 ### Changed
 
 - Protocol: **`nats_user_jwt` is removed** from `register.response` and

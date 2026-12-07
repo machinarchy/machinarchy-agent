@@ -9,6 +9,11 @@ readonly UNIT_DEST="/etc/systemd/system/machinarchy-agent.service"
 readonly CONFIG_DIR="/etc/machinarchy-agent"
 readonly STATE_DIR="/var/lib/machinarchy-agent"
 readonly BACKUP_DIR="/usr/local/lib/machinarchy-agent"
+readonly EXEC_GROUP="machinarchy-exec"
+readonly EXEC_BIN="/usr/local/libexec/machinarchy/executor"
+readonly EXEC_CONFIG_DIR="/etc/machinarchy/executor"
+readonly EXEC_SOCKET="machinarchy-executor.socket"
+readonly EXEC_SERVICE="machinarchy-executor@.service"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -x "${SCRIPT_DIR}/machinarchy-agent" ]]; then
@@ -24,13 +29,28 @@ else
   SERVICE_SOURCE="${SCRIPT_DIR}/../deployments/systemd/machinarchy-agent.service"
 fi
 
+privileged=0
+host_id=""
+controller_keys=""
+if [[ -f "${SCRIPT_DIR}/${EXEC_SOCKET}" ]]; then
+  UNIT_SOURCE_DIR="${SCRIPT_DIR}"
+else
+  UNIT_SOURCE_DIR="${SCRIPT_DIR}/../deployments/systemd"
+fi
+
 usage() {
   cat <<'USAGE'
 Usage: sudo ./install-systemd.sh [--binary PATH] [--service PATH]
+                                 [--privileged [--host-id ID] [--controller-key KEY[,KEY]]]
 
 Install or upgrade the Machinarchy Agent systemd service. Existing configuration
 and identity/operation state are preserved. If an older binary is installed, it
 is saved as a one-step rollback at /usr/local/lib/machinarchy-agent/machinarchy-agent.previous.
+
+--privileged also installs the root executor service: its socket for members of
+machinarchy-exec (machagent is added), and an EMPTY allow list. --host-id and
+--controller-key are required the first time. Once installed, a later run also
+upgrades the root executor's binary.
 USAGE
 }
 
@@ -46,6 +66,20 @@ while (($#)); do
       SERVICE_SOURCE="$2"
       shift 2
       ;;
+    --privileged)
+      privileged=1
+      shift
+      ;;
+    --host-id)
+      [[ $# -ge 2 ]] || { echo "--host-id requires a value" >&2; exit 2; }
+      host_id="$2"
+      shift 2
+      ;;
+    --controller-key)
+      [[ $# -ge 2 ]] || { echo "--controller-key requires a value" >&2; exit 2; }
+      controller_keys="$2"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -58,12 +92,22 @@ while (($#)); do
   esac
 done
 
+if ((!privileged)) && [[ -n "${host_id}${controller_keys}" ]]; then
+  echo "--host-id and --controller-key need --privileged." >&2
+  exit 2
+fi
+[[ -z "${host_id}" || "${host_id}" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || { echo "Invalid --host-id." >&2; exit 2; }
+[[ -z "${controller_keys}" || "${controller_keys}" =~ ^[A-Za-z0-9+/]{43}=(,[A-Za-z0-9+/]{43}=){0,7}$ ]] || {
+  echo "Invalid --controller-key: expected base64 Ed25519 public keys, comma separated." >&2
+  exit 2
+}
+
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Run this script as root (for example: sudo ./install-systemd.sh)." >&2
   exit 1
 fi
 
-for command_name in getent groupadd useradd install systemctl mktemp mv cp chmod chown cut rm uname; do
+for command_name in getent groupadd useradd install systemctl mktemp mv cp cmp chmod chown cut dirname rm uname; do
   command -v "${command_name}" >/dev/null 2>&1 || {
     echo "Required command not found: ${command_name}" >&2
     exit 1
@@ -102,6 +146,24 @@ if [[ -f "${SCRIPT_DIR}/BUILD-INFO.txt" ]]; then
     echo "Release archive target ${release_os}/${release_arch} does not match this host (linux/${actual_arch})." >&2
     exit 1
   fi
+fi
+
+# The root executor is installed on request, and kept current once it is there.
+executor=0
+if ((privileged)) || [[ -f "${EXEC_BIN}" ]]; then
+  executor=1
+  [[ -f "${UNIT_SOURCE_DIR}/${EXEC_SOCKET}" && -f "${UNIT_SOURCE_DIR}/${EXEC_SERVICE}" ]] || {
+    echo "Root executor unit files not found in ${UNIT_SOURCE_DIR}." >&2
+    exit 1
+  }
+fi
+if ((privileged)); then
+  command -v usermod >/dev/null 2>&1 || { echo "Required command not found: usermod" >&2; exit 1; }
+  [[ -n "${host_id}" || -s "${EXEC_CONFIG_DIR}/host-id" ]] || { echo "--privileged needs --host-id the first time." >&2; exit 1; }
+  [[ -n "${controller_keys}" || -s "${EXEC_CONFIG_DIR}/trusted-keys" ]] || {
+    echo "--privileged needs --controller-key (or an install blob) the first time." >&2
+    exit 1
+  }
 fi
 
 # Refuse to install over an unrelated account. Never force a fixed UID/GID.
@@ -151,6 +213,57 @@ if [[ ! -e "${CONFIG_DIR}/agent.env" ]]; then
 else
   chown root:"${AGENT_GROUP}" "${CONFIG_DIR}/agent.env"
   chmod 0640 "${CONFIG_DIR}/agent.env"
+fi
+
+# write_config PATH CONTENT: replace a root-owned executor file atomically.
+write_config() {
+  local temp
+  temp="$(mktemp "${EXEC_CONFIG_DIR}/.new.XXXXXX")"
+  printf '%s\n' "$2" >"${temp}"
+  chown root:root "${temp}"
+  chmod 0644 "${temp}"
+  mv -f -- "${temp}" "$1"
+}
+
+install_atomic() { # install_atomic MODE SOURCE DESTINATION
+  local temp
+  temp="$(mktemp "$(dirname -- "$3")/.new.XXXXXX")"
+  install -o root -g root -m "$1" "$2" "${temp}"
+  mv -f -- "${temp}" "$3"
+}
+
+if ((executor)); then
+  install -d -o root -g root -m 0755 "$(dirname -- "${EXEC_BIN}")"
+  if [[ -f "${EXEC_BIN}" ]] && ! cmp -s -- "${EXEC_BIN}" "${BIN_SOURCE}"; then
+    install_atomic 0755 "${EXEC_BIN}" "${EXEC_BIN}.previous"
+  fi
+  install_atomic 0755 "${BIN_SOURCE}" "${EXEC_BIN}"
+  install_atomic 0644 "${UNIT_SOURCE_DIR}/${EXEC_SOCKET}" "/etc/systemd/system/${EXEC_SOCKET}"
+  install_atomic 0644 "${UNIT_SOURCE_DIR}/${EXEC_SERVICE}" "/etc/systemd/system/${EXEC_SERVICE}"
+fi
+if ((privileged)); then
+  getent group "${EXEC_GROUP}" >/dev/null || groupadd --system "${EXEC_GROUP}"
+  usermod --append --groups "${EXEC_GROUP}" "${AGENT_USER}"
+  install -d -o root -g root -m 0755 /etc/machinarchy "${EXEC_CONFIG_DIR}"
+  [[ -z "${host_id}" ]] || write_config "${EXEC_CONFIG_DIR}/host-id" "${host_id}"
+  [[ -z "${controller_keys}" ]] || write_config "${EXEC_CONFIG_DIR}/trusted-keys" "${controller_keys//,/$'\n'}"
+  # The operator's veto: empty until they choose, and never overwritten.
+  # A name is the whole line, so notes go on lines of their own.
+  [[ -e "${EXEC_CONFIG_DIR}/allow" ]] || write_config "${EXEC_CONFIG_DIR}/allow" \
+    "# Tasks the root executor may run, one per line. Empty allows nothing.
+# To allow one, remove the '# ' before its name.
+#
+# executor.probe
+# system.facts
+#
+# Each of these two gives whoever holds the controller signing key full root:
+# executor.upgrade
+# exec.run"
+fi
+# Only when asked: an upgrade leaves a socket the operator disabled as it is.
+if ((privileged)); then
+  systemctl daemon-reload
+  systemctl enable --now "${EXEC_SOCKET}"
 fi
 
 was_active=0
@@ -222,6 +335,9 @@ if ((was_active)); then
 else
   echo "The service was not started. Review the configuration, then run:"
   echo "  systemctl enable --now ${SERVICE_NAME}"
+fi
+if ((executor)); then
+  echo "Root executor at ${EXEC_BIN}; allowed tasks: ${EXEC_CONFIG_DIR}/allow (empty by default)."
 fi
 if ((had_binary && had_unit)); then
   echo "Previous binary and unit saved under ${BACKUP_DIR}; run rollback-systemd.sh to restore them."

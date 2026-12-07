@@ -44,6 +44,9 @@ type Options struct {
 	ShutdownTimeout     time.Duration
 	RepublishInterval   time.Duration
 	Now                 func() time.Time
+	// Privileged reaches the root executor service; nil refuses privileged
+	// operations as privileged_executor_missing.
+	Privileged Forwarder
 }
 
 // Dispatcher runs operations. Create with New and drive with Run.
@@ -212,6 +215,12 @@ func (d *Dispatcher) recover() error {
 // durably processed (or is a duplicate) and may be acknowledged; any error
 // means it must be redelivered.
 func (d *Dispatcher) Handle(ctx context.Context, cmd agentv1.Command) error {
+	return d.HandleEnvelope(ctx, cmd, nil)
+}
+
+// HandleEnvelope is Handle with the signed envelope cmd came in, which a
+// privileged operation needs.
+func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, envelope []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -248,8 +257,8 @@ func (d *Dispatcher) Handle(ctx context.Context, cmd agentv1.Command) error {
 				TimeoutMillis: cmd.TimeoutMillis, ExpiresAt: cmd.ExpiresAt, Phase: state.PhaseQueued, AcceptedAt: now,
 			}
 			doc.Operations[op.OperationID] = op
-			if _, ok := d.registry.Lookup(cmd.Capability); !ok {
-				d.finish(op, agentv1.StatusRejected, agentv1.CodeCapabilityUnavailable, nil, now)
+			if code := d.admit(op, cmd, envelope); code != "" {
+				d.finish(op, agentv1.StatusRejected, code, nil, now)
 				return nil
 			}
 			if pending(doc) > cap(d.queue) {
@@ -319,7 +328,7 @@ func pending(doc *state.Document) int {
 func (d *Dispatcher) finish(op *state.Operation, status agentv1.OperationStatus, code string, output json.RawMessage, now time.Time) {
 	completed := now
 	op.Phase = state.PhaseDone
-	op.Input = nil
+	op.Input, op.Envelope = nil, nil
 	op.Result = &agentv1.Result{
 		ProtocolVersion: agentv1.ProtocolVersion, AgentID: d.opts.AgentID, OperationID: op.OperationID,
 		Capability: op.Capability, Status: status, Code: code, Output: output,
@@ -384,6 +393,10 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 		d.notifyOutbox()
 		return
 	}
+	if len(op.Envelope) > 0 {
+		d.executePrivileged(execCtx, ctx, exec, op)
+		return
+	}
 	capability, _ := d.registry.Lookup(op.Capability)
 	timeout := min(time.Duration(op.TimeoutMillis)*time.Millisecond, d.opts.MaxOperationTimeout)
 	runCtx, cancelRun := context.WithTimeout(ctx, timeout)
@@ -409,6 +422,11 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 	case len(output) > d.opts.MaxOutputBytes:
 		status, code, output = agentv1.StatusFailed, agentv1.CodeOutputTooLarge, nil
 	}
+	d.complete(id, status, code, output)
+}
+
+// complete records the end of a running operation.
+func (d *Dispatcher) complete(id string, status agentv1.OperationStatus, code string, output json.RawMessage) {
 	if err := d.store.Update(func(doc *state.Document) error {
 		if current := doc.Operations[id]; current != nil && current.Phase == state.PhaseRunning {
 			d.finish(current, status, code, output, d.opts.Now().UTC())

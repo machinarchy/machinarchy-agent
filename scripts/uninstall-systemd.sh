@@ -9,6 +9,12 @@ readonly UNIT_DEST="/etc/systemd/system/machinarchy-agent.service"
 readonly CONFIG_DIR="/etc/machinarchy-agent"
 readonly STATE_DIR="/var/lib/machinarchy-agent"
 readonly BACKUP_DIR="/usr/local/lib/machinarchy-agent"
+readonly EXEC_GROUP="machinarchy-exec"
+readonly EXEC_DIR="/usr/local/libexec/machinarchy"
+readonly EXEC_CONFIG_DIR="/etc/machinarchy/executor"
+readonly EXEC_STATE_DIR="/var/lib/machinarchy-executor"
+readonly EXEC_SOCKET="machinarchy-executor.socket"
+readonly EXEC_SERVICE="machinarchy-executor@.service"
 
 purge=0
 yes=0
@@ -18,7 +24,7 @@ while (($#)); do
     --yes) yes=1; shift ;;
     -h|--help)
       echo "Usage: sudo ./uninstall-systemd.sh [--purge [--yes]]"
-      echo "Default: remove service and binaries, preserving configuration and state."
+      echo "Default: remove the agent and root executor services and binaries, preserving configuration and state."
       echo "--purge: also permanently remove configuration, credentials and Agent state."
       exit 0
       ;;
@@ -35,7 +41,8 @@ if ((yes && !purge)); then
   exit 2
 fi
 if ((purge && !yes)); then
-  echo "PURGE requested: this permanently deletes ${CONFIG_DIR} and ${STATE_DIR}, including credentials and Agent identity."
+  echo "PURGE requested: this permanently deletes ${CONFIG_DIR} and ${STATE_DIR}, including credentials and Agent identity,"
+  echo "and the root executor's ${EXEC_CONFIG_DIR} and ${EXEC_STATE_DIR}."
   read -r -p 'Type PURGE to continue: ' confirmation
   [[ "${confirmation}" == "PURGE" ]] || { echo "Uninstall cancelled."; exit 1; }
 fi
@@ -54,19 +61,35 @@ if systemctl is-enabled --quiet "${SERVICE_NAME}"; then
     exit 1
   }
 fi
-rm -f -- "${UNIT_DEST}"
+# The root executor goes with the agent: nothing privileged is left listening.
+if [[ -f "/etc/systemd/system/${EXEC_SOCKET}" ]]; then
+  systemctl disable --now "${EXEC_SOCKET}" || {
+    echo "Could not stop ${EXEC_SOCKET}; refusing to remove the root executor." >&2
+    exit 1
+  }
+  systemctl stop 'machinarchy-executor@*.service' || {
+    echo "Could not stop running root executor tasks; refusing to remove the root executor." >&2
+    exit 1
+  }
+fi
+rm -f -- "${UNIT_DEST}" "/etc/systemd/system/${EXEC_SOCKET}" "/etc/systemd/system/${EXEC_SERVICE}"
+rm -rf -- "${EXEC_DIR}"
 systemctl daemon-reload
 systemctl reset-failed "${SERVICE_NAME}" >/dev/null 2>&1 || true
 rm -f -- "${BIN_DEST}"
 rm -rf -- "${BACKUP_DIR}"
 
 if ((purge)); then
-  rm -rf -- "${CONFIG_DIR}" "${STATE_DIR}"
+  rm -rf -- "${CONFIG_DIR}" "${STATE_DIR}" "${EXEC_CONFIG_DIR}" "${EXEC_STATE_DIR}"
+  rmdir /etc/machinarchy 2>/dev/null || true # kept while it holds facts.d
   if command -v userdel >/dev/null 2>&1 && getent passwd "${AGENT_USER}" >/dev/null; then
     userdel "${AGENT_USER}"
   fi
   if command -v groupdel >/dev/null 2>&1 && getent group "${AGENT_GROUP}" >/dev/null; then
     groupdel "${AGENT_GROUP}" || true
+  fi
+  if command -v groupdel >/dev/null 2>&1 && getent group "${EXEC_GROUP}" >/dev/null; then
+    groupdel "${EXEC_GROUP}" || true
   fi
   echo "Machinarchy Agent removed, including configuration and persistent state."
 else

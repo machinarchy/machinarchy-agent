@@ -255,6 +255,11 @@ type Command struct {
 	Capability      string          `json:"capability,omitempty"`
 	Input           json.RawMessage `json:"input,omitempty"`
 	TimeoutMillis   int64           `json:"timeout_ms,omitempty"`
+	// Privileged sends an operation.request to the host's root executor
+	// service (ADR-0007) instead of running it in the agent. HostID, required
+	// then and not allowed otherwise, is the host that service must be on.
+	Privileged bool   `json:"privileged,omitempty"`
+	HostID     string `json:"host_id,omitempty"`
 }
 
 // Validate checks the static shape. Time-dependent checks are in ValidateAt.
@@ -274,6 +279,8 @@ func (c *Command) Validate() error {
 	case CommandOperationRequest:
 		timeout := time.Duration(c.TimeoutMillis) * time.Millisecond
 		switch {
+		case c.Privileged != (c.HostID != "") || (c.HostID != "" && !ValidIdentifier(c.HostID)):
+			return errors.New("a privileged operation, and only it, names a valid host ID")
 		case !ValidCapabilityName(c.Capability):
 			return errors.New("capability is invalid")
 		case len(c.Input) == 0 || len(c.Input) > MaxOperationInput || !json.Valid(c.Input):
@@ -282,7 +289,7 @@ func (c *Command) Validate() error {
 			return errors.New("operation timeout is out of range")
 		}
 	case CommandOperationCancel, CommandResultAck:
-		if c.Capability != "" || len(c.Input) != 0 || c.TimeoutMillis != 0 {
+		if c.Capability != "" || len(c.Input) != 0 || c.TimeoutMillis != 0 || c.Privileged || c.HostID != "" {
 			return errors.New("command carries fields not allowed for its type")
 		}
 	default:
