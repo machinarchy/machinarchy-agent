@@ -6,6 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/machinarchy/machinarchy-agent/protocol v0.0.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	google.golang.org/grpc v1.85.0
 )
 

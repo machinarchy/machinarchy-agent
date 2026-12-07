@@ -1,0 +1,20 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "motd",
+      "type": "file",
+      "spec": {
+        "path": "/etc/motd",
+        "content": "Managed by Machinarchy\n",
+        "mode": "0600",
+        "contentFrom": {
+          "secret": {
+            "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+            "version": 3
+          }
+        }
+      }
+    }
+  ]
+}

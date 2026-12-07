@@ -1,5 +1,14 @@
 # AI Change Log
 
+## 2026-12-07 — Configuration document types, `configv1` (controller roadmap 47.1)
+
+- **Why:** the controller and the executor must validate the same `config/v1` shape (controller ADR-077 §3, ADR-079 §1).
+- **Added:** `protocol/configv1` (types, strict decoder, validation, target key, JSON Schemas, fixtures, fuzz target); `internal/schemacheck` checks the schemas with `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3, a test-only dependency of the root module. The protocol module still has no `require`. No capability, task or wire change.
+- **Decisions beyond the spec:** a document needs at least one item; the JSON Schemas cannot express duplicates, byte limits or integer spelling, so those fixtures are marked `schemaAccepts`.
+- **Not done:** release and `protocol/v0.2.0` tag (owner).
+- **Files:** `protocol/configv1/`, `internal/schemacheck/`, `Makefile`, `go.mod`, `go.sum`, `docs/protocol.md`, `AGENTS.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, 90s of `FuzzDecodeDocument`, `git diff --check`. Not run: CI, controller compatibility (47.2 is not written).
+
 ## 2026-12-07 — Releases act as a GitHub App
 
 - **Why:** release commits made with a personal token are unsigned, and releases depended on that token.

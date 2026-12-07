@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machinarchy.io/schemas/config/v1/file.schema.json",
+  "title": "Machinarchy file item spec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path"],
+  "properties": {
+    "path": {
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^/[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "not": { "pattern": "//|/$|/\\.\\.?(/|$)" }
+    },
+    "state": { "enum": ["present", "absent"] },
+    "content": {
+      "type": "string",
+      "maxLength": 32768,
+      "not": { "pattern": "\\x00" }
+    },
+    "contentFrom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["secret"],
+      "properties": {
+        "secret": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+          }
+        }
+      }
+    },
+    "owner": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,31}$" },
+    "group": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,31}$" },
+    "mode": { "type": "string", "pattern": "^0[0-7]{3}$" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "absent" } }, "required": ["state"] },
+      "then": {
+        "properties": {
+          "content": false,
+          "contentFrom": false,
+          "owner": false,
+          "group": false,
+          "mode": false
+        }
+      },
+      "else": { "oneOf": [{ "required": ["content"] }, { "required": ["contentFrom"] }] }
+    },
+    {
+      "if": { "required": ["contentFrom"] },
+      "then": { "properties": { "mode": { "pattern": "^0[0-7]{2}[0-3]$" } } }
+    }
+  ]
+}

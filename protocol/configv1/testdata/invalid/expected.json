@@ -1,0 +1,693 @@
+{
+  "absent-with-content.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/content",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "absent-with-contentfrom.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "absent-with-group.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/group",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "absent-with-mode.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "absent-with-owner.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/owner",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "api-version-missing.json": {
+    "errors": [
+      {
+        "field": "/apiVersion",
+        "code": "required"
+      }
+    ]
+  },
+  "api-version-unknown.json": {
+    "errors": [
+      {
+        "field": "/apiVersion",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "content-and-content-from.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "content-missing.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/content",
+        "code": "required"
+      }
+    ]
+  },
+  "content-nul.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/content",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "content-null.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/content",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "content-number.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/content",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "content-too-large.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/content",
+        "code": "too_large"
+      }
+    ]
+  },
+  "content-too-many-bytes.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/content",
+        "code": "too_large"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "duplicate-nested-key.json": {
+    "errors": [
+      {
+        "field": "",
+        "code": "duplicate_key"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "duplicate-top-key.json": {
+    "errors": [
+      {
+        "field": "",
+        "code": "duplicate_key"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "group-uppercase.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/group",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "item-id-duplicate.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/1/id",
+        "code": "duplicate_id"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "item-id-missing.json": {
+    "errors": [
+      {
+        "field": "/items/0/id",
+        "code": "required"
+      }
+    ]
+  },
+  "item-id-number.json": {
+    "errors": [
+      {
+        "field": "/items/0/id",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "item-id-too-long.json": {
+    "errors": [
+      {
+        "field": "/items/0/id",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "item-id-trailing-dash.json": {
+    "errors": [
+      {
+        "field": "/items/0/id",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "item-id-uppercase.json": {
+    "errors": [
+      {
+        "field": "/items/0/id",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "item-id-uuid.json": {
+    "errors": [
+      {
+        "field": "/items/0/id",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "item-spec-missing.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec",
+        "code": "required"
+      }
+    ]
+  },
+  "item-spec-null.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "item-type-missing.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/type",
+        "code": "required"
+      }
+    ]
+  },
+  "item-type-unknown.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/type",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "item-unknown-field.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/dependsOn",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "items-empty.json": {
+    "errors": [
+      {
+        "field": "/items",
+        "code": "required"
+      }
+    ]
+  },
+  "items-missing.json": {
+    "errors": [
+      {
+        "field": "/items",
+        "code": "required"
+      }
+    ]
+  },
+  "items-object.json": {
+    "errors": [
+      {
+        "field": "/items",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "mode-newline.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "mode-not-octal.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "mode-number.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "mode-setuid.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "mode-short.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "mode-symbolic.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "not-an-object.json": {
+    "errors": [
+      {
+        "field": "",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "owner-empty.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/owner",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "owner-numeric.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/owner",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-del.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-dot.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-dotdot.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-double-slash.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-leading-double-slash.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-missing.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "required"
+      }
+    ]
+  },
+  "path-newline.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-nul.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-relative.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-root.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-too-long.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-too-many-bytes.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "path-trailing-dotdot.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "path-trailing-slash.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "secret-id-name.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/id",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "secret-id-uppercase.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/id",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "secret-missing.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret",
+        "code": "required"
+      }
+    ]
+  },
+  "secret-string.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "secret-unknown-field.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/key",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "secret-value-instead.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/value",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "secret-version-decimal-spelling.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/version",
+        "code": "invalid_type"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "secret-version-fraction.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/version",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "secret-version-huge.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/version",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "secret-version-missing.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/version",
+        "code": "required"
+      }
+    ]
+  },
+  "secret-version-string.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/version",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "secret-version-zero.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/contentFrom/secret/version",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "secret-world-readable-seven.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "secret-world-readable.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "spec-field-wrong-case.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/Owner",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "spec-unknown-field.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/recurse",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "state-empty.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/state",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "state-unknown.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/state",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "too-deep.json": {
+    "errors": [
+      {
+        "field": "",
+        "code": "too_deep"
+      }
+    ]
+  },
+  "top-field-wrong-case.json": {
+    "errors": [
+      {
+        "field": "/apiversion",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "top-unknown-field.json": {
+    "errors": [
+      {
+        "field": "/name",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "trailing-data.json": {
+    "errors": [
+      {
+        "field": "",
+        "code": "invalid_document"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "unpaired-surrogate.json": {
+    "errors": [
+      {
+        "field": "",
+        "code": "invalid_document"
+      }
+    ],
+    "schemaAccepts": true
+  }
+}

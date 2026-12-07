@@ -1,0 +1,1 @@
+{"apiVersion":"machinarchy.io/config/v1","items":[{"id":"motd","type":"file","spec":{"path":"/etc/motd","content":"\ud83d\ude00 \\ud800"}}]}

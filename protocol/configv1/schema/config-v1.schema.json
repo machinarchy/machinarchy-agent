@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machinarchy.io/schemas/config/v1/config-v1.schema.json",
+  "title": "Machinarchy configuration (machinarchy.io/config/v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "items"],
+  "properties": {
+    "apiVersion": { "const": "machinarchy.io/config/v1" },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/item" }
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "spec"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([a-z0-9_.-]*[a-z0-9])?$",
+          "not": { "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" }
+        },
+        "type": { "enum": ["file"] },
+        "spec": { "type": "object" }
+      },
+      "if": { "properties": { "type": { "const": "file" } }, "required": ["type"] },
+      "then": { "properties": { "spec": { "$ref": "file.schema.json" } } }
+    }
+  }
+}

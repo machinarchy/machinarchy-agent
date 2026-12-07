@@ -1,0 +1,82 @@
+package configv1
+
+import "encoding/json"
+
+// APIVersion is the only document version this package knows.
+const APIVersion = "machinarchy.io/config/v1"
+
+// TypeFile is the item type that manages one file.
+const TypeFile = "file"
+
+// Values of FileSpec.State. An omitted state means StatePresent.
+const (
+	StatePresent = "present"
+	StateAbsent  = "absent"
+)
+
+// Defaults of an omitted FileSpec field. They are applied by the executor and
+// never filled into a stored document.
+const (
+	DefaultOwner      = "root"
+	DefaultGroup      = "root"
+	DefaultMode       = "0644"
+	DefaultSecretMode = "0600"
+)
+
+// NamespacePath is the target-key namespace of filesystem paths.
+const NamespacePath = "path"
+
+// Bounds of a document and its fields.
+const (
+	// MaxSubmittedBytes bounds the submitted text.
+	MaxSubmittedBytes = 256 << 10
+	// MaxCanonicalBytes bounds the canonical document. The caller that
+	// canonicalizes checks it.
+	MaxCanonicalBytes = 48 << 10
+	// MaxDepth bounds nested objects and arrays; the document object is 1.
+	MaxDepth = 10
+	MaxItems = 100
+	// MaxContentBytes bounds the inline content of one item.
+	MaxContentBytes = 32 << 10
+	MaxPathBytes    = 4096
+	MaxItemIDLength = 63
+	// MaxSecretVersion is the largest integer JSON numbers carry exactly.
+	MaxSecretVersion = 1<<53 - 1
+	// MaxErrors bounds the errors of one result.
+	MaxErrors = 50
+)
+
+// Document is one revision's items, in the order of observation and apply.
+type Document struct {
+	APIVersion string `json:"apiVersion"`
+	Items      []Item `json:"items"`
+}
+
+// Item is one piece of desired state. Spec is checked by the rules of Type.
+type Item struct {
+	ID   string          `json:"id"`
+	Type string          `json:"type"`
+	Spec json.RawMessage `json:"spec"`
+}
+
+// FileSpec is the spec of a file item. A nil field was omitted.
+type FileSpec struct {
+	Path        string       `json:"path"`
+	State       *string      `json:"state,omitempty"`
+	Content     *string      `json:"content,omitempty"`
+	ContentFrom *ContentFrom `json:"contentFrom,omitempty"`
+	Owner       *string      `json:"owner,omitempty"`
+	Group       *string      `json:"group,omitempty"`
+	Mode        *string      `json:"mode,omitempty"`
+}
+
+// ContentFrom takes a whole field from elsewhere instead of holding a value.
+type ContentFrom struct {
+	Secret SecretRef `json:"secret"`
+}
+
+// SecretRef names one pinned version of a secret. It never holds the value.
+type SecretRef struct {
+	ID      string `json:"id"`
+	Version int64  `json:"version"`
+}

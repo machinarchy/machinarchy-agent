@@ -7,6 +7,9 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- Protocol: package `configv1`, the `machinarchy.io/config/v1` configuration
+  document and the `file` item type with strict decoding, validation, JSON
+  Schemas and fixtures. Types only: the agent gains no capability.
 - Optional **root executor service** (ADR-0007), systemd Linux amd64/arm64:
   `install.sh --privileged --host-id ID` installs a socket-activated root copy of
   the agent with its own trusted keys, replay ledger and an empty allow list.

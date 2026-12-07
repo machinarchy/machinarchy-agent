@@ -58,6 +58,7 @@ fuzz: ## Run each protocol fuzz target for FUZZTIME (default 30s)
 	@for target in $(FUZZ_TARGETS); do \
 		(cd protocol && $(GO) test -run=NONE -fuzz="^$$target$$" -fuzztime=$(FUZZTIME) ./agentv1) || exit 1; \
 	done
+	cd protocol && $(GO) test -run=NONE -fuzz='^FuzzDecodeDocument$$' -fuzztime=$(FUZZTIME) ./configv1
 
 run: ## Run the agent with the environment inherited from the shell
 	$(GO) run ./cmd/machinarchy-agent
