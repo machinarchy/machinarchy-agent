@@ -261,7 +261,7 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 				d.finish(op, agentv1.StatusRejected, code, nil, now)
 				return nil
 			}
-			if pending(doc) > cap(d.queue) {
+			if pending(doc) > cap(d.queue) || privilegedBytes(doc) > maxPendingPrivileged {
 				d.finish(op, agentv1.StatusRejected, agentv1.CodeQueueFull, nil, now)
 				return nil
 			}

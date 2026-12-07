@@ -231,3 +231,60 @@ func TestConfigTaskStops(t *testing.T) {
 		t.Fatalf("stopped = %+v", got)
 	}
 }
+
+// slowApply delays the write, so that another apply can start meanwhile.
+type slowApply struct {
+	providers.Resource
+	writing chan struct{}
+}
+
+func (s slowApply) Apply(ctx context.Context, observed providers.Observation) (bool, error) {
+	select {
+	case s.writing <- struct{}{}:
+		time.Sleep(300 * time.Millisecond)
+	default:
+	}
+	return s.Resource.Apply(ctx, observed)
+}
+
+func TestAppliesDoNotOverlap(t *testing.T) {
+	writing := make(chan struct{}, 1)
+	h, root := configHost(t, func(s *Service, _ string) {
+		file := s.types[configv1.TypeFile]
+		s.types = providers.Types{configv1.TypeFile: func(spec json.RawMessage) (providers.Resource, error) {
+			resource, err := file(spec)
+			return slowApply{resource, writing}, err
+		}}
+	})
+	h.config("allow", "config.observe file /\nconfig.apply file /\n")
+	target := filepath.Join(root, "f")
+	first, second := fileItem(t, "a", target, "from-first"), fileItem(t, "a", target, "from-second")
+	for _, item := range []*configv1.TaskItem{&first, &second} {
+		item.Fingerprint = results(t, h.task(agentv1.TaskConfigObserve, configInput(t, *item)))[0].Fingerprint
+	}
+	envelope := seal(t, controllerKey, agentv1.KindCommand, command(agentv1.TaskConfigApply, configInput(t, first)))
+	done := make(chan agentv1.ExecReply, 1)
+	go func() {
+		reply, _ := h.client.Forward(context.Background(), envelope, agentv1.TaskConfigApply)
+		done <- reply
+	}()
+	<-writing
+	// A task that cannot get its turn in time writes nothing.
+	short := command(agentv1.TaskConfigApply, configInput(t, second))
+	short.TimeoutMillis = 100
+	got := results(t, h.send(seal(t, controllerKey, agentv1.KindCommand, short), agentv1.TaskConfigApply))
+	if got[0].Status != configv1.StatusNotRun || got[0].Error.Class != configv1.ClassTimedOut {
+		t.Fatalf("no turn = %+v", got)
+	}
+	// One that waits sees the first one's write: its plan is stale.
+	got = results(t, h.task(agentv1.TaskConfigApply, configInput(t, second)))
+	if got[0].Error == nil || got[0].Error.Class != configv1.ClassStalePlan {
+		t.Fatalf("second = %+v", got)
+	}
+	if applied := results(t, <-done); applied[0].Status != configv1.StatusChanged {
+		t.Fatalf("first = %+v", applied)
+	}
+	if content, err := os.ReadFile(target); err != nil || string(content) != "from-first" {
+		t.Fatalf("content = %q, %v", content, err)
+	}
+}

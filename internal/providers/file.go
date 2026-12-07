@@ -70,11 +70,11 @@ func specFailure(err error) *Failure {
 }
 
 var (
-	// executorTrees hold the binaries, keys, allow list, ledger and state of
-	// the executor and the agent.
+	// executorTrees hold the binaries, rollback copies, keys, allow list,
+	// ledger and state of the executor and the agent.
 	executorTrees = []string{
 		"/etc/machinarchy", "/etc/machinarchy-agent", "/run/machinarchy",
-		"/usr/local/libexec/machinarchy", "/var/lib/machinarchy-agent", "/var/lib/machinarchy-executor",
+		"/usr/local/lib/machinarchy-agent", "/usr/local/libexec/machinarchy", "/var/lib/machinarchy-agent", "/var/lib/machinarchy-executor",
 		"/var/lib/private/machinarchy-agent", "/var/lib/private/machinarchy-executor",
 	}
 	// hiddenTrees are private or empty views in the service sandbox, or kernel
@@ -92,6 +92,12 @@ func RefusedPath(path string) bool {
 	}
 	// The agent binary and its kept builds.
 	if strings.HasPrefix(path, "/usr/local/bin/machinarchy-agent") {
+		return true
+	}
+	// The polkit rule that grants the agent its service rights, and the
+	// installer's staging copy of it.
+	if strings.HasPrefix(path, "/etc/polkit-1/rules.d/50-machinarchy-agent.") ||
+		strings.HasPrefix(path, "/etc/polkit-1/rules.d/.50-machinarchy-agent.") {
 		return true
 	}
 	// Ephemeral mode's ledger, wherever the login user's home is.

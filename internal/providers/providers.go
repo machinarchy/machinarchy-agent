@@ -180,7 +180,11 @@ func describe(err error) *configv1.ItemError {
 		errors.Is(err, syscall.ENFILE), errors.Is(err, syscall.ENOMEM):
 		class, message = configv1.ClassInsufficientResources, "no space, memory or file handles"
 	default:
-		slog.Error("item failed", "error", err)
+		// Only the system's error number: the error's text may hold a path,
+		// which is part of the task.
+		var errno syscall.Errno
+		_ = errors.As(err, &errno)
+		slog.Error("item failed", "errno", int(errno), "reason", errno.Error())
 	}
 	return &configv1.ItemError{Class: class, Message: message}
 }

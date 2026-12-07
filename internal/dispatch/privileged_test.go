@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy-agent/internal/capabilities"
 	"github.com/machinarchy/machinarchy-agent/internal/forward"
@@ -186,5 +187,38 @@ func TestConfigurationTasksMayBeLargeAndAreNotKept(t *testing.T) {
 		if calls := f.calls(); len(calls) != 1 {
 			t.Fatalf("forwarded %v", calls)
 		}
+	}
+}
+
+// Unfinished privileged commands are bounded in bytes, not only in number.
+func TestQueuedPrivilegedCommandsAreBoundedInBytes(t *testing.T) {
+	zero := 0
+	f := &forwarder{reply: agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: &zero}}
+	h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged = f })
+	// An operation that waits and holds almost the whole budget.
+	const room = 1000
+	if err := h.store.Update(func(doc *state.Document) error {
+		now := time.Now().UTC()
+		doc.Operations["held"] = &state.Operation{OperationID: "held", Capability: agentv1.TaskConfigApply,
+			Envelope: make([]byte, maxPendingPrivileged-room), Phase: state.PhaseQueued, AcceptedAt: now, ExpiresAt: now.Add(time.Hour)}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	send := func(id string, size int) {
+		t.Helper()
+		if err := h.disp.HandleEnvelope(context.Background(), privileged(id, agentv1.TaskConfigApply), make([]byte, size)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send("over", room)
+	if result := h.pub.waitFor(t, "over", agentv1.StatusRejected); result.Code != agentv1.CodeQueueFull {
+		t.Fatalf("over: %+v", result)
+	}
+	// Exactly at the bound it is accepted. Its end is not waited for: writing a
+	// state file of this size is slow under the race detector.
+	send("fits", room-len(`{}`))
+	if op := h.store.Snapshot().Operations["fits"]; op.Result != nil && op.Result.Code == agentv1.CodeQueueFull {
+		t.Fatalf("at the bound: %+v", op.Result)
 	}
 }

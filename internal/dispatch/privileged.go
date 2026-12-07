@@ -22,6 +22,11 @@ const (
 	// use a whole command message (ADR-0008 D4); it too is removed when the
 	// operation is done.
 	maxPrivilegedEnvelope = 16 << 10
+	// maxPendingPrivileged bounds the commands of all unfinished privileged
+	// operations, so that a long queue of large ones still fits the state file
+	// (state.MaxFileBytes) with room for results. A full default queue of
+	// largest commands stays below it.
+	maxPendingPrivileged = 8 << 20
 	// replyMargin lets the service report its own timeout.
 	replyMargin = 15 * time.Second
 )
@@ -103,4 +108,15 @@ func (d *Dispatcher) executePrivileged(execCtx, ctx context.Context, exec *execu
 	}
 	d.complete(op.OperationID, status, code, output)
 	d.notifyOutbox()
+}
+
+// privilegedBytes is what unfinished privileged operations keep in the state.
+func privilegedBytes(doc *state.Document) int {
+	total := 0
+	for _, op := range doc.Operations {
+		if op.Phase != state.PhaseDone && len(op.Envelope) > 0 {
+			total += len(op.Envelope) + len(op.Input)
+		}
+	}
+	return total
 }

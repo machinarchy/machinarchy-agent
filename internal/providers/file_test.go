@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -366,6 +367,9 @@ func TestRefusedPath(t *testing.T) {
 		"/etc/systemd/system/machinarchy-executor@.service", "/etc/systemd/system/machinarchy-executor@.service.d/x.conf",
 		"/usr/lib/systemd/system/machinarchy-agent.service", "/etc/systemd/system/sockets.target.wants/machinarchy-executor.socket",
 		"/srv/deploy/.local/state/machinarchy/exec/ledger/x", "/home/a/.profile", "/root/.ssh/authorized_keys",
+		"/usr/local/lib/machinarchy-agent/machinarchy-agent.previous",
+		"/usr/local/lib/machinarchy-agent/machinarchy-agent.service.previous",
+		"/etc/polkit-1/rules.d/50-machinarchy-agent.rules", "/etc/polkit-1/rules.d/.50-machinarchy-agent.abc123",
 		"/tmp/x", "/var/tmp/x", "/proc/sys/kernel/x", "/sys/x", "/run/user/1000/x",
 	} {
 		if !RefusedPath(path) {
@@ -373,7 +377,7 @@ func TestRefusedPath(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/etc/motd", "/etc/myapp/machinarchy-notes", "/etc/machinarchy-app.conf",
-		"/etc/systemd/system/myapp.service", "/homes/x", "/tmpfiles", "/usr/local/bin/other"} {
+		"/etc/systemd/system/myapp.service", "/etc/polkit-1/rules.d/60-myapp.rules", "/usr/local/lib/myapp/x", "/homes/x", "/tmpfiles", "/usr/local/bin/other"} {
 		if RefusedPath(path) {
 			t.Errorf("%s is refused", path)
 		}
@@ -381,5 +385,16 @@ func TestRefusedPath(t *testing.T) {
 	// A refused path is never read.
 	if _, err := FileType(FileOptions{})(json.RawMessage(`{"path":"/root/x","content":""}`)); err == nil {
 		t.Fatal("a refused path was accepted")
+	}
+}
+
+func TestUnexpectedErrorsAreLoggedWithoutPaths(t *testing.T) {
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(previous)
+	got := describe(&os.PathError{Op: "open", Path: "/etc/private-name", Err: syscall.EIO})
+	if got.Class != configv1.ClassIOError || !strings.Contains(logged.String(), "errno=") || strings.Contains(logged.String(), "private-name") {
+		t.Fatalf("class %s, log %q", got.Class, logged.String())
 	}
 }

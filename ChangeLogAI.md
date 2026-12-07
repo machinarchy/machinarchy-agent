@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-07 — Self-review fixes for the configuration tasks (controller roadmap 48.1)
+
+- **Why:** a review of the branch by its own author found these.
+- **Fixed:** `file` items now refuse the agent's rollback copies (`/usr/local/lib/machinarchy-agent`) and polkit rule; applies are serialized by a lock in the executor state; unexpected item errors are logged as an error number, not with the path; the agent bounds queued privileged commands to 8 MiB; `docs/security.md` no longer implies content cannot be tested.
+- **Files:** `internal/providers/{file.go,providers.go,file_test.go}`, `internal/rootexec/{config.go,config_test.go}`, `internal/dispatch/{dispatch.go,privileged.go,privileged_test.go}`, `docs/{security,protocol}.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `make container-test`; `providers`, `rootexec` and `dispatch` tests in a Linux container as root.
+- **Not done:** an independent review; a real systemd host.
+
 ## 2026-12-07 — `unchanged` before `stale_plan` confirmed (controller roadmap 48.1)
 
 - **Docs only:** the owner kept the behaviour; the ADR-0008 note records it and the controller's provider contract was amended.
