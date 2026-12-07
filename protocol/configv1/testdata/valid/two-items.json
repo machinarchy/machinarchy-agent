@@ -1,0 +1,23 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "motd",
+      "type": "file",
+      "spec": {
+        "path": "/etc/motd",
+        "content": "Managed by Machinarchy\n",
+        "mode": "0644"
+      }
+    },
+    {
+      "id": "issue",
+      "type": "file",
+      "spec": {
+        "path": "/etc/issue",
+        "content": "Managed by Machinarchy\n",
+        "mode": "0644"
+      }
+    }
+  ]
+}

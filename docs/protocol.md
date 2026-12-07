@@ -329,6 +329,49 @@ agent turns it into a `Result`:
 The same four codes are `ExecRefusal.Code` values. `executor.probe` and
 `executor.upgrade` are not advertised capabilities.
 
+## Configuration documents (`configv1`)
+
+`protocol/configv1` is the `machinarchy.io/config/v1` document and its item
+types (controller ADR-076, ADR-077, ADR-079). It is not a wire message and
+does not change `ProtocolVersion`. No capability or task uses it yet.
+
+```json
+{"apiVersion": "machinarchy.io/config/v1",
+ "items": [{"id": "motd", "type": "file",
+            "spec": {"path": "/etc/motd", "content": "Managed\n", "mode": "0644"}}]}
+```
+
+Call `DecodeDocument` on submitted JSON, then `Document.Validate`. Both return
+`Errors`: item `id`, JSON pointer and code, at most 50, never a submitted
+value. A field name appears in a pointer only if it has the shape of a name.
+
+- **Document:** `apiVersion` and 1 to 100 `items`, each with `id`, `type` and
+  `spec`. An `id` is 1 to 63 characters,
+  `^[a-z0-9]([a-z0-9_.-]*[a-z0-9])?$`, not a UUID, unique in the document.
+- **Refused:** unknown fields (also differing only in case), unknown
+  `apiVersion` or `type`, wrong JSON types and `null`, duplicate keys, unpaired
+  surrogates, trailing data, text over 256 KiB, nesting over 10.
+- **Left to the caller:** YAML, the canonical form and its 48 KiB bound, and
+  two items with the same target key.
+
+`file` spec:
+
+| Field | Rule |
+|---|---|
+| `path` | Required. Absolute, already clean, not `/`, no control characters, at most 4096 bytes. The target key, in namespace `path` |
+| `state` | `present` (default) or `absent`. `absent` allows no other field but `path` |
+| `content` or `contentFrom` | Exactly one when present. `content`: UTF-8 without NUL, at most 32 KiB |
+| `contentFrom.secret` | `id` (lowercase UUID) and `version` (integer from 1, written without a fraction or exponent) |
+| `owner`, `group` | A name, `^[a-z_][a-z0-9_-]{0,31}$`; default `root`. No numeric IDs |
+| `mode` | A string, `^0[0-7]{3}$`; default `"0644"`, or `"0600"` with `contentFrom`, which also refuses a world-readable mode |
+
+Defaults are applied by the executor and not stored in the document.
+
+`schema/*.json` are JSON Schemas (draft 2020-12) of the same shape. They cannot
+express every rule above (duplicates, byte limits, text bounds, integer
+spelling), so the Go functions are the authority. `testdata/` holds valid and
+invalid documents with their expected errors, for every implementation to run.
+
 ## What the controller must implement
 
 machinarchy implements this in `internal/agentgateway`.

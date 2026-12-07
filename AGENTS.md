@@ -33,6 +33,8 @@ features need an explicit product decision recorded as an ADR.
 |---|---|
 | `cmd/machinarchy-agent` | Composition root only |
 | `protocol/agentv1` | Wire contract, signing, validation |
+| `protocol/configv1` | Configuration document and item types; standard library only |
+| `internal/schemacheck` | Tests only: `configv1` JSON Schemas against its fixtures |
 | `internal/config` | Environment loading and validation |
 | `internal/state` | The one durable state file |
 | `internal/app` | NATS connection, enrollment, lease, command consumer |
