@@ -38,6 +38,7 @@ ADR-0007, machinarchy ADR-075 §4. Off unless installed
 | Local veto | `/etc/machinarchy/executor/allow`. The controller cannot change it, except by running a root command or upload the host already allows (`exec.run`, `executor.upgrade`). |
 | Who can reach it | root and members of `machinarchy-exec` (socket mode `0660`, plus a kernel peer-credential check). `machagent` and chosen SSH logins. |
 | What they can do | Submit requests the controller signed. Not forge, change, replay or redirect them: the service verifies with its own `trusted-keys`, compares its own `host-id` and keeps its own ledger. They can see a request they carry, drop it, or delay it until it expires. |
+| Replies | Unsigned. A compromised carrier can report any outcome, also `privileged_executor_missing` or `..._denied`, and still submit the request until it expires: such an answer is not proof that the task will not run. |
 | From the caller | Only the envelope (and the upgrade build, checked against the signed SHA-256). No key, path, allow list, environment or working directory. |
 | Files | `trusted-keys`, `host-id` and `allow` are used only if they and their directory are root-owned and not writable by group or others; otherwise nothing runs. |
 | Never mixed | The privileged mark is inside the signed body, so a signature for an unprivileged run is refused as root. A privileged request never falls back to the sender's privileges. |

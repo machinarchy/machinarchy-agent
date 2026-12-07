@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -194,6 +195,28 @@ func TestRunsAllowedTasks(t *testing.T) {
 	log, err := os.ReadFile(filepath.Join(h.service.stateDir, "exec", "tasks.log"))
 	if err != nil || !strings.Contains(string(log), "task=exec.run operation=op-1 outcome=succeeded") || strings.Contains(string(log), "echo") {
 		t.Fatalf("task log = %q, %v", log, err)
+	}
+}
+
+func TestProgramGetsAFixedEnvironment(t *testing.T) {
+	t.Setenv("REMOTE_ADDR", "chosen-by-the-caller")
+	t.Setenv("MACHINARCHY_TEST", "from-the-service")
+	h := newHost(t)
+	request := execRequest(agentv1.TaskExecRun, `{"argv":["env"]}`)
+	reply := h.send(seal(t, controllerKey, agentv1.KindExecRequest, request), agentv1.TaskExecRun)
+	if reply.Stdout == nil {
+		t.Fatalf("reply = %+v", reply)
+	}
+	got := strings.Split(strings.TrimSpace(string(reply.Stdout.Data)), "\n")
+	slices.Sort(got)
+	var names []string
+	for _, entry := range got {
+		name, _, _ := strings.Cut(entry, "=")
+		names = append(names, name)
+	}
+	// A shell-less env prints only what it was given.
+	if want := []string{"HOME", "LANG", "LOGNAME", "PATH", "USER"}; !slices.Equal(names, want) {
+		t.Fatalf("environment = %q", got)
 	}
 }
 

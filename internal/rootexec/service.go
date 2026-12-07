@@ -13,7 +13,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
-	"os"
 	"runtime"
 	"syscall"
 	"time"
@@ -64,6 +63,13 @@ func New(version string, stop <-chan struct{}) *Service {
 		configDir: ConfigDir, stateDir: StateDir, binary: BinaryPath, owner: 0,
 		allowPeer: groupPeer, now: time.Now, readTimeout: readTimeout,
 	}
+}
+
+// programEnv is the whole environment of a program, PATH aside. It is fixed:
+// systemd adds variables to a socket-activated service, some describing the
+// connection in some versions, and none of them belongs to a root program.
+func programEnv() []string {
+	return []string{"HOME=/root", "USER=root", "LOGNAME=root", "LANG=C.UTF-8"}
 }
 
 // request is a verified envelope of either kind.
@@ -139,7 +145,7 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 			return s.refusal(task.commandID, agentv1.RefusalUnavailable, "the connection is not usable")
 		}
 		ephemeral.RunAttached(ephemeral.Attached{
-			Argv: argv, Env: os.Environ(), Dir: "/", Timeout: task.timeout,
+			Argv: argv, Env: programEnv(), Dir: "/", Timeout: task.timeout,
 			KillGrace: s.killGrace, KeepAlive: s.keepAlive, Stop: s.stop, Session: conn,
 		}, reply)
 	case agentv1.CapabilitySystemFacts:

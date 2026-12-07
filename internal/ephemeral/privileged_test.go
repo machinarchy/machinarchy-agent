@@ -2,10 +2,12 @@ package ephemeral
 
 import (
 	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy-agent/internal/forward"
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
@@ -116,5 +118,28 @@ func TestUnprivilegedRequestNeverReachesTheService(t *testing.T) {
 	}
 	if len(received) != 0 {
 		t.Fatal("an unprivileged request reached the root executor")
+	}
+}
+
+// An entry is never visible without its expiry, and nothing else is left.
+func TestLedgerEntryCarriesItsExpiry(t *testing.T) {
+	ledger, err := OpenLedger(setHome(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	expires := now.Add(time.Minute).Truncate(time.Second)
+	if err := ledger.Record("cmd-expiry", expires, now); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(ledger.dir.ledgerDir(), "cmd-expiry"))
+	if err != nil || !info.ModTime().Equal(expires) || info.Mode().Perm() != 0o600 {
+		t.Fatalf("entry = %v, %v", info, err)
+	}
+	if _, err := os.Stat(filepath.Join(ledger.dir.path, "ledger.new")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("staged file left: %v", err)
+	}
+	if err := ledger.Record("cmd-expiry", expires, now); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("replay = %v", err)
 	}
 }

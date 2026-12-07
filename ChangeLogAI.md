@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-07 — Roadmap 46.1 security review follow-ups (branch ai/p46-root-executor)
+
+- **Why:** a security review found nothing high or medium; these are its smaller points, accepted by the owner.
+- **What:** the allow-list template works when a line is uncommented and marks `executor.upgrade` as root-equivalent; a plain upgrade no longer re-enables the socket; a ledger entry appears only with its expiry set; root programs get a fixed environment (a caller-controlled `REMOTE_ADDR` was **not** reproduced on systemd 255); unsigned replies documented.
+- **Files:** `scripts/install-systemd.sh`, `internal/ephemeral/{statedir.go,privileged_test.go}`, `internal/rootexec/{service.go,service_test.go}`, `docs/{security.md,deployment/systemd.md}`, ADR-0007, `ChangeLogAI.md`.
+- **Checks run:** `make check`, protocol tests, `make vuln`, golangci-lint for linux amd64 and arm64, Linux container tests (root: all; uid 1000: `rootexec`, `ephemeral`), and the systemd 255 container test with 59 passing cases including the new ones. Not run: a real systemd host, a real SSH session, arm64 execution, fuzzing (protocol unchanged), CI.
+
 ## 2026-12-07 — Roadmap 46.1: root executor service (branch ai/p46-root-executor)
 
 - **Why:** machinarchy ADR-075 §4; the owner accepted ADR-0007 with D1–D4 as proposed.

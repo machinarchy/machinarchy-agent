@@ -306,7 +306,11 @@ is needed. For SSH hosts, add the login user with
 
 - Check: a privileged `executor.probe` from the controller, then
   `journalctl -u 'machinarchy-executor@*'`.
-- Upgrade: any later installer run also upgrades the root executor.
+- Upgrade: any later installer run also upgrades the root executor. It does not
+  re-enable a socket you disabled.
+- Programs run by `exec.run` get `/` as their directory and only `HOME`, `USER`,
+  `LOGNAME`, `LANG` and `PATH`: a unit drop-in with `Environment=` does not reach
+  them.
 - Roll back the root executor only: `install.sh --rollback --privileged`.
 - Roll back the agent to a release without this feature only when no privileged
   operation is queued or running: it cannot read such a state file.

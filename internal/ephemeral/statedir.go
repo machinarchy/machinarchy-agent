@@ -178,13 +178,23 @@ func (d *stateDir) recordCommand(commandID string, expires, now time.Time) error
 	if live >= maxLedgerEntries {
 		return errLedgerFull
 	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // G304: validated identifier
+	// The entry appears with its expiry already set: one without it would be
+	// pruned while the request is still valid. The lock allows one name for the
+	// new file, and makes the check above hold at the rename.
+	staged := filepath.Join(d.path, "ledger.new")
+	file, err := os.OpenFile(staged, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600) //nolint:gosec // G304: validated state paths
 	if err != nil {
 		return fmt.Errorf("record command: %w", err)
 	}
+	defer func() { _ = os.Remove(staged) }() // no-op after the rename
+	if err := errors.Join(os.Chtimes(staged, expires, expires), file.Sync(), file.Close()); err != nil {
+		return fmt.Errorf("record command: %w", err)
+	}
 	// Durable before the task starts, so a replay after a reboot is refused.
-	err = errors.Join(os.Chtimes(path, expires, expires), file.Sync(), file.Close(), syncDir(d.ledgerDir()))
-	if err != nil {
+	if err := os.Rename(staged, path); err != nil {
+		return fmt.Errorf("record command: %w", err)
+	}
+	if err := syncDir(d.ledgerDir()); err != nil {
 		return fmt.Errorf("record command: %w", err)
 	}
 	return nil

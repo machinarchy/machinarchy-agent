@@ -156,6 +156,9 @@ file allows nothing.
   its binary; `--rollback --privileged` restores the previous one.
 - `MaxConnections` makes systemd close a ninth connection without a reply, which
   the sender reports as unknown although nothing ran.
+- Review change to §3: a program does not get the service's environment but a
+  fixed one (`HOME`, `USER`, `LOGNAME`, `LANG`, `PATH`), so nothing systemd adds
+  for a connection can reach it.
 - While a privileged operation is queued or running, the agent's state file has
   a new field: an agent rolled back at that moment cannot read it and does not
   start. Roll back when no privileged operation is outstanding.

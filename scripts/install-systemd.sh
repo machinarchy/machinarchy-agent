@@ -248,14 +248,20 @@ if ((privileged)); then
   [[ -z "${host_id}" ]] || write_config "${EXEC_CONFIG_DIR}/host-id" "${host_id}"
   [[ -z "${controller_keys}" ]] || write_config "${EXEC_CONFIG_DIR}/trusted-keys" "${controller_keys//,/$'\n'}"
   # The operator's veto: empty until they choose, and never overwritten.
+  # A name is the whole line, so notes go on lines of their own.
   [[ -e "${EXEC_CONFIG_DIR}/allow" ]] || write_config "${EXEC_CONFIG_DIR}/allow" \
     "# Tasks the root executor may run, one per line. Empty allows nothing.
+# To allow one, remove the '# ' before its name.
+#
 # executor.probe
-# executor.upgrade
 # system.facts
-# exec.run          # any command as root"
+#
+# Each of these two gives whoever holds the controller signing key full root:
+# executor.upgrade
+# exec.run"
 fi
-if ((executor)); then
+# Only when asked: an upgrade leaves a socket the operator disabled as it is.
+if ((privileged)); then
   systemctl daemon-reload
   systemctl enable --now "${EXEC_SOCKET}"
 fi
