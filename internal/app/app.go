@@ -22,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/internal/capabilities"
 	"github.com/machinarchy/machinarchy-agent/internal/config"
 	"github.com/machinarchy/machinarchy-agent/internal/dispatch"
+	"github.com/machinarchy/machinarchy-agent/internal/forward"
 	"github.com/machinarchy/machinarchy-agent/internal/metrics"
 	"github.com/machinarchy/machinarchy-agent/internal/state"
 	"github.com/machinarchy/machinarchy-agent/internal/transport"
@@ -133,7 +134,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	disp, err := dispatch.New(a.store, a.registry, publisher, dispatch.Options{
 		AgentID: identity.AgentID, Workers: a.cfg.Workers, QueueSize: a.cfg.QueueSize,
 		MaxOperationTimeout: a.cfg.MaxOperationTimeout, MaxOutputBytes: a.cfg.MaxOutputBytes,
-		ShutdownTimeout: a.cfg.ShutdownTimeout,
+		ShutdownTimeout: a.cfg.ShutdownTimeout, Privileged: forward.Client{},
 	}, a.logger)
 	if err != nil {
 		return err
@@ -430,7 +431,7 @@ func (a *Agent) handle(ctx context.Context, agentID string, disp *dispatch.Dispa
 		a.logger.Warn("discarding command", "command_id", cmd.CommandID, "error", err)
 		return stream.Ack(cmd.CommandID)
 	}
-	if err := disp.Handle(ctx, cmd); err != nil {
+	if err := disp.HandleEnvelope(ctx, cmd, data); err != nil {
 		a.logger.Warn("command not processed; will be redelivered", "command_id", cmd.CommandID, "error", err)
 		return err
 	}

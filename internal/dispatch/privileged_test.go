@@ -1,0 +1,158 @@
+package dispatch
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+
+	"github.com/machinarchy/machinarchy-agent/internal/capabilities"
+	"github.com/machinarchy/machinarchy-agent/internal/forward"
+	"github.com/machinarchy/machinarchy-agent/internal/state"
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+)
+
+type forwarder struct {
+	mu    sync.Mutex
+	sent  []string
+	reply agentv1.ExecReply
+	err   error
+}
+
+func (f *forwarder) Forward(_ context.Context, envelope []byte, task string) (agentv1.ExecReply, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, task+" "+string(envelope))
+	return f.reply, f.err
+}
+
+func (f *forwarder) calls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.sent...)
+}
+
+// forbidden stands in for a local capability that a privileged operation must
+// not reach.
+func forbidden(t *testing.T) *capabilities.Registry {
+	return capabilities.NewStatic(map[string]capabilities.Capability{
+		agentv1.TaskExecutorProbe: capabilities.Func(func(context.Context, json.RawMessage) (json.RawMessage, error) {
+			t.Error("a privileged operation ran unprivileged")
+			return nil, nil
+		}),
+		"test.echo": echo,
+	})
+}
+
+func privileged(operationID, capability string) agentv1.Command {
+	cmd := request(operationID, capability, `{}`)
+	cmd.Privileged, cmd.HostID = true, "host-1"
+	return cmd
+}
+
+func (h *harness) forwardCommand(cmd agentv1.Command) {
+	h.t.Helper()
+	if err := h.disp.HandleEnvelope(context.Background(), cmd, []byte("signed")); err != nil {
+		h.t.Fatalf("HandleEnvelope() error = %v", err)
+	}
+}
+
+func TestPrivilegedOperationsAreForwardedOnce(t *testing.T) {
+	zero, one := 0, 1
+	exited := func(code *int) agentv1.ExecReply {
+		return agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: code}
+	}
+	succeeded := exited(&zero)
+	succeeded.Output = json.RawMessage(`{"executor_version":"v1"}`)
+	timedOut := exited(&one)
+	timedOut.TimedOut = true
+	for name, test := range map[string]struct {
+		reply  agentv1.ExecReply
+		err    error
+		status agentv1.OperationStatus
+		code   string
+	}{
+		"succeeded": {reply: succeeded, status: agentv1.StatusSucceeded},
+		"failed":    {reply: exited(&one), status: agentv1.StatusFailed, code: agentv1.CodeExecutionFailed},
+		"timed out": {reply: timedOut, status: agentv1.StatusTimedOut, code: agentv1.CodeTimedOut},
+		"not allowed": {reply: agentv1.ExecReply{Refusal: &agentv1.ExecRefusal{Code: agentv1.CodeTaskNotAllowed}},
+			status: agentv1.StatusRejected, code: agentv1.CodeTaskNotAllowed},
+		"missing": {err: forward.ErrMissing, status: agentv1.StatusRejected, code: agentv1.CodePrivilegedExecutorMissing},
+		"denied":  {err: forward.ErrDenied, status: agentv1.StatusRejected, code: agentv1.CodePrivilegedExecutorDenied},
+		"lost":    {err: forward.ErrReplyLost, status: agentv1.StatusUnknown, code: agentv1.CodePrivilegedReplyLost},
+		"other":   {err: errors.New("boom"), status: agentv1.StatusUnknown, code: agentv1.CodePrivilegedReplyLost},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &forwarder{reply: test.reply, err: test.err}
+			h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged = f })
+			cmd := privileged("op-1", agentv1.TaskExecutorProbe)
+			h.forwardCommand(cmd)
+			result := h.pub.waitFor(t, "op-1", test.status)
+			if result.Code != test.code || (test.status == agentv1.StatusSucceeded) != (len(result.Output) > 0) {
+				t.Fatalf("result = %+v", result)
+			}
+			h.forwardCommand(cmd)
+			h.forwardCommand(privileged("op-1", agentv1.TaskExecutorProbe))
+			if calls := f.calls(); len(calls) != 1 || calls[0] != "executor.probe signed" {
+				t.Fatalf("forwarded %v", calls)
+			}
+			if op := h.store.Snapshot().Operations["op-1"]; len(op.Envelope) != 0 {
+				t.Fatal("the envelope was kept after the operation")
+			}
+		})
+	}
+}
+
+func TestOnlyTheTwoExecutorTasksAreForwarded(t *testing.T) {
+	f := &forwarder{}
+	h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged = f })
+	for id, task := range map[string]string{"run": agentv1.TaskExecRun, "echo": "test.echo", "facts": agentv1.CapabilitySystemFacts} {
+		h.forwardCommand(privileged(id, task))
+		if result := h.pub.waitFor(t, id, agentv1.StatusRejected); result.Code != agentv1.CodeCapabilityUnavailable {
+			t.Fatalf("%s: %+v", task, result)
+		}
+	}
+	// Unprivileged: runs here, and the executor tasks are unknown.
+	h.handle(request("plain", "test.echo", `{}`))
+	h.pub.waitFor(t, "plain", agentv1.StatusSucceeded)
+	h.handle(request("upgrade", agentv1.TaskExecutorUpgrade, `{}`))
+	h.pub.waitFor(t, "upgrade", agentv1.StatusRejected)
+	if calls := f.calls(); len(calls) != 0 {
+		t.Fatalf("forwarded %v", calls)
+	}
+}
+
+func TestPrivilegedWithoutForwarderOrEnvelope(t *testing.T) {
+	h := newHarness(t, forbidden(t), nil)
+	h.forwardCommand(privileged("op-1", agentv1.TaskExecutorProbe))
+	if result := h.pub.waitFor(t, "op-1", agentv1.StatusRejected); result.Code != agentv1.CodePrivilegedExecutorMissing {
+		t.Fatalf("result = %+v", result)
+	}
+	h.handle(privileged("op-2", agentv1.TaskExecutorProbe)) // no envelope
+	if result := h.pub.waitFor(t, "op-2", agentv1.StatusRejected); result.Code != agentv1.CodeInvalidInput {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+// A forwarded operation interrupted by a restart is unknown and not sent again.
+func TestInterruptedPrivilegedOperationIsNotForwardedAgain(t *testing.T) {
+	f := &forwarder{}
+	h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged = f })
+	h.stop()
+	if err := h.store.Update(func(doc *state.Document) error {
+		cmd := privileged("op-1", agentv1.TaskExecutorProbe)
+		doc.Operations["op-1"] = &state.Operation{OperationID: "op-1", Capability: cmd.Capability, Input: cmd.Input,
+			Envelope: []byte("signed"), TimeoutMillis: 1000, ExpiresAt: cmd.ExpiresAt, AcceptedAt: cmd.IssuedAt, Phase: state.PhaseRunning}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+	if result := h.pub.waitFor(t, "op-1", agentv1.StatusUnknown); result.Code != agentv1.CodeAgentRestarted {
+		t.Fatalf("result = %+v", result)
+	}
+	if calls := f.calls(); len(calls) != 0 {
+		t.Fatalf("forwarded again: %v", calls)
+	}
+}

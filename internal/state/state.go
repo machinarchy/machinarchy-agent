@@ -69,6 +69,10 @@ type Operation struct {
 	CancelRequested bool            `json:"cancel_requested,omitempty"`
 	Result          *agentv1.Result `json:"result,omitempty"`
 	ResultAcked     bool            `json:"result_acked,omitempty"`
+	// Envelope is the signed command of a privileged operation, forwarded
+	// unchanged to the root executor service (ADR-0007). It is set only until
+	// the operation is done, so an older agent can read the state again.
+	Envelope []byte `json:"privileged_envelope,omitempty"`
 }
 
 // Document is the persisted state.
