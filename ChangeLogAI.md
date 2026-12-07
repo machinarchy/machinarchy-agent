@@ -4,7 +4,7 @@
 
 - **Why:** `AGENTS.md` allows file management only through an ADR.
 - **Files:** `docs/architecture/decisions/ADR-0008-configuration-tasks-and-the-file-provider.md`, `ChangeLogAI.md`.
-- **Not done:** acceptance (owner); no code.
+- **Accepted:** by the owner on 2026-12-07, D1–D6 as proposed.
 - **Checks run:** `git diff --check`. Not run: `make check` (no code change).
 
 ## 2026-12-07 — Configuration document types, `configv1` (controller roadmap 47.1)

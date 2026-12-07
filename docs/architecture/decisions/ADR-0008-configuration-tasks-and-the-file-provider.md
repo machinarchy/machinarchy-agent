@@ -1,6 +1,6 @@
 # ADR-0008: Configuration tasks and the `file` provider
 
-- Status: Proposed (controller roadmap 48.1).
+- Status: Accepted 2026-12-07 (owner), with D1–D6 as proposed (controller roadmap 48.1).
 - Date: 2026-12-07
 
 ## Context
@@ -15,7 +15,9 @@ Those documents fix the provider methods, results, error classes, bounds,
 fingerprints, refusals of the `file` type and the host scope. They do not fix
 D1–D6 below.
 
-## Decisions to take
+## Decisions the owner took
+
+The owner accepted each proposal; the alternatives were not taken.
 
 ### D1. Where configuration tasks run
 
