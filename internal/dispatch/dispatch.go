@@ -247,7 +247,8 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 		switch cmd.Type {
 		case agentv1.CommandOperationRequest:
 			if op != nil {
-				if op.Capability != cmd.Capability || string(op.Input) != string(cmd.Input) {
+				// A waiting privileged operation keeps its envelope, not its input.
+				if op.Capability != cmd.Capability || (len(op.Envelope) == 0 && string(op.Input) != string(cmd.Input)) {
 					d.logger.Warn("operation ID reused with different content; ignoring", "operation_id", cmd.OperationID)
 				}
 				return nil // idempotent redelivery; the outbox republishes any result
@@ -261,7 +262,7 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 				d.finish(op, agentv1.StatusRejected, code, nil, now)
 				return nil
 			}
-			if pending(doc) > cap(d.queue) {
+			if pending(doc) > cap(d.queue) || privilegedBytes(doc) > maxPendingPrivileged {
 				d.finish(op, agentv1.StatusRejected, agentv1.CodeQueueFull, nil, now)
 				return nil
 			}

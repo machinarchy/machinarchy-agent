@@ -1,5 +1,49 @@
 # AI Change Log
 
+## 2026-12-07 — Queued privileged input stored once; leak test (controller roadmap 48.1)
+
+- **Changed:** the resident agent keeps a waiting privileged operation as its signed envelope only, not also its input; the 8 MiB bound counts envelopes.
+- **Added:** `internal/rootexec/leak_test.go`: configuration tasks, including failing and abandoned ones, leave no goroutine or open file behind.
+- **Files:** `internal/dispatch/{dispatch.go,privileged.go,privileged_test.go}`, `internal/rootexec/leak_test.go`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `make container-test`; `providers`, `rootexec` and `dispatch` tests in a Linux container; the leak test fails with an injected goroutine leak and an injected file leak.
+- **Not covered:** a soak test of the resident agent; heap growth is not asserted.
+
+## 2026-12-07 — Self-review fixes for the configuration tasks (controller roadmap 48.1)
+
+- **Why:** a review of the branch by its own author found these.
+- **Fixed:** `file` items now refuse the agent's rollback copies (`/usr/local/lib/machinarchy-agent`) and polkit rule; applies are serialized by a lock in the executor state; unexpected item errors are logged as an error number, not with the path; the agent bounds queued privileged commands to 8 MiB; `docs/security.md` no longer implies content cannot be tested.
+- **Files:** `internal/providers/{file.go,providers.go,file_test.go}`, `internal/rootexec/{config.go,config_test.go}`, `internal/dispatch/{dispatch.go,privileged.go,privileged_test.go}`, `docs/{security,protocol}.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `make container-test`; `providers`, `rootexec` and `dispatch` tests in a Linux container as root.
+- **Not done:** an independent review; a real systemd host.
+
+## 2026-12-07 — `unchanged` before `stale_plan` confirmed (controller roadmap 48.1)
+
+- **Docs only:** the owner kept the behaviour; the ADR-0008 note records it and the controller's provider contract was amended.
+- **Files:** ADR-0008, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`. No code change, so no tests run.
+
+## 2026-12-07 — `file` provider and configuration tasks (controller roadmap 48.1, ADR-0008)
+
+- **Added:** `internal/providers` (task runner and `file` provider); `config.observe`/`config.apply` in the root executor service with host scope lines; the resident agent forwards them (envelope up to 192 KiB, removed when done); `make container-test`.
+- **Unchanged:** `exec --stdio` already forwards any privileged request. No unit or installer change.
+- **Decisions beyond the ADR:** see its implementation notes (`unchanged` before `stale_plan`, 16 MiB existing-file bound, local accounts, ACLs).
+- **Files:** `internal/providers/`, `internal/rootexec/{config.go,config_test.go,service.go,files.go}`, `internal/dispatch/privileged{,_test}.go`, `Makefile`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/{protocol,security}.md`, `docs/deployment/systemd.md`, the ADR, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `make container-test`; `providers`, `rootexec` and `dispatch` tests in a Linux container as root, `providers` and `rootexec` also as `nobody`.
+- **Not run:** a real systemd host with the socket unit; the installer; the controller (49.1); CI; release.
+
+## 2026-12-07 — Protocol types of the configuration tasks (controller roadmap 48.1, ADR-0008)
+
+- **Added:** `configv1.TaskInput`/`DecodeTaskInput`, `TaskOutput` with statuses, error classes and bounds; `agentv1.TaskConfigObserve`/`TaskConfigApply`. Additive; `ProtocolVersion` stays 1. No executor offers the tasks yet.
+- **Files:** `protocol/configv1/{tasks.go,tasks_test.go,doc.go}`, `protocol/agentv1/privileged.go`, `Makefile`, `docs/protocol.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test ./...` in `protocol/`, 30 s of `FuzzDecodeTaskInput`, `go vet ./...`, `golangci-lint run` in `protocol/`.
+
+## 2026-12-07 — Proposed ADR-0008: configuration tasks and the `file` provider (controller roadmap 48.1)
+
+- **Why:** `AGENTS.md` allows file management only through an ADR.
+- **Files:** `docs/architecture/decisions/ADR-0008-configuration-tasks-and-the-file-provider.md`, `ChangeLogAI.md`.
+- **Accepted:** by the owner on 2026-12-07, D1–D6 as proposed.
+- **Checks run:** `git diff --check`. Not run: `make check` (no code change).
+
 ## 2026-12-07 — Configuration document types, `configv1` (controller roadmap 47.1)
 
 - **Why:** the controller and the executor must validate the same `config/v1` shape (controller ADR-077 §3, ADR-079 §1).

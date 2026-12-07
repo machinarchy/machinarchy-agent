@@ -19,7 +19,9 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/internal/capabilities"
 	"github.com/machinarchy/machinarchy-agent/internal/ephemeral"
+	"github.com/machinarchy/machinarchy-agent/internal/providers"
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
 
 // Fixed locations of the service (machinarchy ADR-075 §4.1).
@@ -50,6 +52,7 @@ type Service struct {
 	now                         func() time.Time
 	readTimeout                 time.Duration
 	killGrace, keepAlive        time.Duration
+	types                       providers.Types
 }
 
 // New returns the service with its fixed locations. stop is closed when the
@@ -62,6 +65,7 @@ func New(version string, stop <-chan struct{}) *Service {
 		version: version, stop: stop,
 		configDir: ConfigDir, stateDir: StateDir, binary: BinaryPath, owner: 0,
 		allowPeer: groupPeer, now: time.Now, readTimeout: readTimeout,
+		types: providers.NewTypes(),
 	}
 }
 
@@ -117,7 +121,7 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 	if refused != nil {
 		return refused
 	}
-	argv, upgrade, refused := s.checkInput(task)
+	input, refused := s.checkInput(task)
 	if refused != nil {
 		return refused
 	}
@@ -134,7 +138,8 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 	default:
 		return s.refusal(task.commandID, agentv1.RefusalUnavailable, "the replay ledger could not be written")
 	}
-	if !s.taskAllowed(task.task) {
+	allowed, scope := s.taskAllowed(task.task)
+	if !allowed {
 		return s.refusal(task.commandID, agentv1.CodeTaskNotAllowed, "the allow list of this host does not name the task")
 	}
 	reply := s.reply(task.commandID)
@@ -145,7 +150,7 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 			return s.refusal(task.commandID, agentv1.RefusalUnavailable, "the connection is not usable")
 		}
 		ephemeral.RunAttached(ephemeral.Attached{
-			Argv: argv, Env: programEnv(), Dir: "/", Timeout: task.timeout,
+			Argv: input.argv, Env: programEnv(), Dir: "/", Timeout: task.timeout,
 			KillGrace: s.killGrace, KeepAlive: s.keepAlive, Stop: s.stop, Session: conn,
 		}, reply)
 	case agentv1.CapabilitySystemFacts:
@@ -157,11 +162,13 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 		if err := conn.SetReadDeadline(time.Now().Add(min(task.timeout, uploadTimeout))); err != nil {
 			return s.refusal(task.commandID, agentv1.RefusalUnavailable, "the connection is not usable")
 		}
-		output, err := s.upgrade(upgrade, reader)
+		output, err := s.upgrade(input.upgrade, reader)
 		if errors.Is(err, errBuildMismatch) {
 			return s.refusal(task.commandID, agentv1.RefusalInvalidRequest, "the build sent is not the one the task names")
 		}
 		finish(reply, output, err, "executor.upgrade failed")
+	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
+		s.configure(conn, task, input.config, scope, reply)
 	}
 	ledger.LogTask(s.now(), task.task, task.operationID, *reply.ExitCode, reply.TimedOut, reply.Cancelled)
 	return reply
@@ -253,7 +260,8 @@ func (s *Service) verify(envelope []byte) (request, *agentv1.ExecReply) {
 	}
 	// exec.run comes from ephemeral mode only (ADR-0007 D1).
 	switch out.task {
-	case agentv1.CapabilitySystemFacts, agentv1.TaskExecutorProbe, agentv1.TaskExecutorUpgrade:
+	case agentv1.CapabilitySystemFacts, agentv1.TaskExecutorProbe, agentv1.TaskExecutorUpgrade,
+		agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
 	case agentv1.TaskExecRun:
 		if header.Kind != agentv1.KindExecRequest {
 			return refuse(agentv1.RefusalUnknownTask, "exec.run is not offered to the resident agent")
@@ -264,29 +272,35 @@ func (s *Service) verify(envelope []byte) (request, *agentv1.ExecReply) {
 	return out, nil
 }
 
-func (s *Service) checkInput(task request) ([]string, agentv1.ExecutorUpgradeInput, *agentv1.ExecReply) {
-	var upgrade agentv1.ExecutorUpgradeInput
-	invalid := func() ([]string, agentv1.ExecutorUpgradeInput, *agentv1.ExecReply) {
-		return nil, upgrade, s.refusal(task.commandID, agentv1.RefusalInvalidRequest, "the task input is invalid")
-	}
+// taskInput is the decoded input of the tasks that have one.
+type taskInput struct {
+	argv    []string
+	upgrade agentv1.ExecutorUpgradeInput
+	config  configv1.TaskInput
+}
+
+func (s *Service) checkInput(task request) (taskInput, *agentv1.ExecReply) {
+	var input taskInput
+	var valid bool
 	switch task.task {
 	case agentv1.TaskExecRun:
-		var input agentv1.ExecRunInput
-		if agentv1.DecodeStrict(task.input, &input) != nil || input.Validate() != nil {
-			return invalid()
-		}
-		return input.Argv, upgrade, nil
+		var run agentv1.ExecRunInput
+		valid = agentv1.DecodeStrict(task.input, &run) == nil && run.Validate() == nil
+		input.argv = run.Argv
 	case agentv1.TaskExecutorUpgrade:
-		if agentv1.DecodeStrict(task.input, &upgrade) != nil || upgrade.Validate() != nil {
-			return invalid()
-		}
+		valid = agentv1.DecodeStrict(task.input, &input.upgrade) == nil && input.upgrade.Validate() == nil
+	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
+		var err error
+		input.config, err = configv1.DecodeTaskInput(task.input, task.task == agentv1.TaskConfigApply)
+		valid = err == nil
 	default:
 		var fields map[string]json.RawMessage
-		if agentv1.DecodeStrict(task.input, &fields) != nil || fields == nil || len(fields) != 0 {
-			return invalid()
-		}
+		valid = agentv1.DecodeStrict(task.input, &fields) == nil && fields != nil && len(fields) == 0
 	}
-	return nil, upgrade, nil
+	if !valid {
+		return taskInput{}, s.refusal(task.commandID, agentv1.RefusalInvalidRequest, "the task input is invalid")
+	}
+	return input, nil
 }
 
 func (s *Service) facts(task request, reply *agentv1.ExecReply) {

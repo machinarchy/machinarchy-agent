@@ -11,7 +11,7 @@ BUILD_TIME ?= $(shell git log -1 --format=%cI 2>/dev/null || echo unknown)
 MODULES := . protocol
 LDFLAGS := -s -w -X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildTime=$(BUILD_TIME)
 
-.PHONY: help fmt fmt-check tidy-check test test-race coverage vet lint vuln gosec fuzz build run check deployment-check systemd-verify clean docker-build
+.PHONY: help fmt fmt-check tidy-check test test-race coverage vet lint vuln gosec fuzz build run check deployment-check systemd-verify container-test clean docker-build
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*##"}; /^[a-zA-Z0-9_-]+:.*##/ {printf "%-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -59,6 +59,14 @@ fuzz: ## Run each protocol fuzz target for FUZZTIME (default 30s)
 		(cd protocol && $(GO) test -run=NONE -fuzz="^$$target$$" -fuzztime=$(FUZZTIME) ./agentv1) || exit 1; \
 	done
 	cd protocol && $(GO) test -run=NONE -fuzz='^FuzzDecodeDocument$$' -fuzztime=$(FUZZTIME) ./configv1
+	cd protocol && $(GO) test -run=NONE -fuzz='^FuzzDecodeTaskInput$$' -fuzztime=$(FUZZTIME) ./configv1
+
+# The Dockerfile's build image.
+CONTAINER_TEST_IMAGE ?= golang@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
+
+container-test: ## Run the file provider as root in a disposable container (needs Docker)
+	docker run --rm --network none -v "$(CURDIR):/src:ro" -w /src -e MACHINARCHY_AGENT_CONTAINER_TEST=1 -e CGO_ENABLED=0 \
+		$(CONTAINER_TEST_IMAGE) go test -count=1 -v -run '^TestFileProviderAsRoot$$' ./internal/providers
 
 run: ## Run the agent with the environment inherited from the shell
 	$(GO) run ./cmd/machinarchy-agent

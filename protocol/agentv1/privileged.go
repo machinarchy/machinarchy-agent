@@ -22,6 +22,14 @@ const (
 	TaskExecutorUpgrade = "executor.upgrade"
 )
 
+// Configuration tasks (ADR-0008), also of the root executor service only. Input
+// is configv1.TaskInput and output configv1.TaskOutput. A task that ran
+// succeeds whatever its items report.
+const (
+	TaskConfigObserve = "config.observe"
+	TaskConfigApply   = "config.apply"
+)
+
 // MaxExecutorBytes bounds the build of an executor.upgrade.
 const MaxExecutorBytes = 64 << 20
 

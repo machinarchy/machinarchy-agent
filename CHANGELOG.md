@@ -7,6 +7,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- Configuration tasks `config.observe` and `config.apply` with the `file` item
+  type (ADR-0008), in the root executor service only, within a per-host scope
+  such as `config.apply file /etc/myapp/` in its allow list. The resident agent
+  and `exec --stdio` forward them. Secret content is not supported yet.
+- Protocol: types and task names for `config.observe` and `config.apply`
+  (`configv1.TaskInput`, `TaskOutput`).
 - Protocol: package `configv1`, the `machinarchy.io/config/v1` configuration
   document and the `file` item type with strict decoding, validation, JSON
   Schemas and fixtures. Types only: the agent gains no capability.

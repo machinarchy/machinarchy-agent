@@ -20,11 +20,12 @@ the read-only `system.packages` inventory (ADR-0005), and opt-in
 (start, stop, restart only). Ephemeral mode (`exec --stdio`, ADR-0006) offers
 only `exec.run` (argv to `execve`, no shell added) and `system.facts`. The
 resident agent must refuse `exec.run`. The **root executor service**
-(ADR-0007) offers only `system.facts`, `executor.probe`, `executor.upgrade` and
-attached `exec.run` (from ephemeral mode), each only when in the host's allow
+(ADR-0007) offers only `system.facts`, `executor.probe`, `executor.upgrade`,
+attached `exec.run` (from ephemeral mode) and `config.observe` / `config.apply`
+with the `file` item type (ADR-0008), each only when in the host's allow
 list. The resident agent runs none of these as root itself and never forwards
 `exec.run`. Shell, script or any other command
-execution, package or file management, users, firewall, network or Kubernetes
+execution, package management, file management beyond that `file` type, users, firewall, network or Kubernetes
 features need an explicit product decision recorded as an ADR.
 
 ## Package layout
@@ -41,6 +42,7 @@ features need an explicit product decision recorded as an ADR.
 | `internal/dispatch` | Execution, recovery, result outbox |
 | `internal/capabilities` | Host capabilities |
 | `internal/ephemeral` | `exec --stdio`: one signed request, replay ledger, detached runs (ADR-0006) |
+| `internal/providers` | Configuration item providers, run by the root executor service only (ADR-0008) |
 | `internal/rootexec` | Root executor service: one signed privileged request per connection (ADR-0007) |
 | `internal/forward` | Client of the root executor socket |
 | `internal/fakecontroller` | Reference controller for integration tests |
