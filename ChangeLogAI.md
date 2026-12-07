@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-07 — Roadmap 46.1: root executor service (branch ai/p46-root-executor)
+
+- **Why:** machinarchy ADR-075 §4; the owner accepted ADR-0007 with D1–D4 as proposed.
+- **What:** `privileged`/`host_id` wire fields, codes and the tasks `executor.probe`, `executor.upgrade`; the root service (`internal/rootexec`, `machinarchy-agent executor --socket-activated`); forwarding from the resident agent and `exec --stdio` (`internal/forward`); socket and service units; `install.sh --privileged`, uninstall, `--rollback --privileged`, packaging.
+- **Files:** `protocol/agentv1/{messages.go,exec.go,privileged.go,*_test.go,testdata/privileged_*}`, `internal/{rootexec,forward}/`, `internal/ephemeral/{ephemeral.go,attached.go,privileged.go,root.go,privileged_test.go}`, `internal/dispatch/{dispatch.go,privileged.go,privileged_test.go}`, `internal/{state/state.go,app/app.go}`, `cmd/machinarchy-agent/{main.go,executor.go}`, `deployments/systemd/machinarchy-executor{.socket,@.service}`, `scripts/{install,install-systemd,uninstall-systemd,rollback-systemd,package-release,test-install,test-release-package,verify-systemd-unit}.sh`, `Makefile`, `AGENTS.md`, ADR-0007, `docs/{protocol,security,runbook,configuration}.md`, `docs/deployment/systemd.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passes (`systemd-analyze` not installed on macOS, skipped there); `cd protocol && go test ./...` passes; `make vuln` finds nothing; golangci-lint for linux/amd64 and arm64; six protocol fuzz targets 20 s each; Linux amd64 container tests as root (all packages) and uid 1000 (race). Privileged Docker container with systemd 255 (Ubuntu 24.04), no network: install, socket and file modes, unit verification, the resident agent against the fake controller over TLS, `exec --stdio` as a login user, every refusal, `executor.upgrade`, rollback, installer upgrade, uninstall and purge.
+- **Not run:** a real (non-container) systemd host or VM; an SSH session (the executor ran under `runuser`); `install.sh` downloading a published release; arm64 execution; `RuntimeMaxSec` and `MaxConnections` limits; the controller; CI; `make systemd-verify`.
+
 ## 2026-12-07 — ADR-0007 proposed: root executor service (branch ai/p46-root-executor)
 
 - **Docs only:** machinarchy ADR-075 §4 adds root-running scope, which `AGENTS.md` allows only through an ADR. Proposed, with four decisions for the owner (D1–D4). No code until accepted.

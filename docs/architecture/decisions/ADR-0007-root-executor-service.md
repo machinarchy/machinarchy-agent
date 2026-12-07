@@ -1,6 +1,6 @@
 # ADR-0007: Root executor service and privileged tasks
 
-- Status: **Proposed** 2026-12-07 (roadmap 46.1). Nothing here is implemented.
+- Status: Accepted 2026-12-07 (owner), with D1–D4 as proposed (roadmap 46.1).
 - Date: 2026-12-07
 
 ## Context
@@ -14,10 +14,9 @@ ADR-075 fixes the files, the socket, the order of checks, the two refusal
 reasons, the installer option and `executor.upgrade`. It does not fix points
 D1–D4 below.
 
-## Decisions the owner must take
+## Decisions the owner took
 
-Each shows the proposal; accepting this ADR accepts the proposals unless
-changed.
+The owner accepted each proposal; the alternatives were not taken.
 
 ### D1. What the resident agent may forward
 
@@ -147,6 +146,21 @@ file allows nothing.
   binary; `--purge` also removes the configuration, ledger and group.
 - SSH login users are added to the group by the operator or `hosts prepare`.
 - systemd Linux amd64 and arm64 only. Docker deployments are unchanged.
+
+## Implementation notes (2026-12-07)
+
+- A privileged operation that is cancelled or times out in the agent before the
+  service replies is reported `unknown` (`privileged_reply_lost`, a fourth
+  code), never `cancelled`.
+- A plain `install.sh` run on a host that has the root executor also upgrades
+  its binary; `--rollback --privileged` restores the previous one.
+- `MaxConnections` makes systemd close a ninth connection without a reply, which
+  the sender reports as unknown although nothing ran.
+- While a privileged operation is queued or running, the agent's state file has
+  a new field: an agent rolled back at that moment cannot read it and does not
+  start. Roll back when no privileged operation is outstanding.
+- Programs a root `exec.run` leaves behind are killed when its service instance
+  ends, and its `/tmp` is private.
 
 ## `AGENTS.md` change on acceptance
 

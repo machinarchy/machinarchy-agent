@@ -26,6 +26,8 @@ for arch in amd64 arm64; do
     "machinarchy-agent_v9.8.7_linux_${arch}/machinarchy-agent" \
     "machinarchy-agent_v9.8.7_linux_${arch}/machinarchy-agent.service" \
     "machinarchy-agent_v9.8.7_linux_${arch}/agent.env.example" \
+    "machinarchy-agent_v9.8.7_linux_${arch}/machinarchy-executor.socket" \
+    "machinarchy-agent_v9.8.7_linux_${arch}/machinarchy-executor@.service" \
     "machinarchy-agent_v9.8.7_linux_${arch}/install-systemd.sh" \
     "machinarchy-agent_v9.8.7_linux_${arch}/uninstall-systemd.sh" \
     "machinarchy-agent_v9.8.7_linux_${arch}/rollback-systemd.sh" \
@@ -43,6 +45,7 @@ for arch in amd64 arm64; do
   tar -xzf "${archive}" -C "${extract_dir}"
   "${extract_dir}/machinarchy-agent_v9.8.7_linux_${arch}/install-systemd.sh" --help >/dev/null
   "${extract_dir}/machinarchy-agent_v9.8.7_linux_${arch}/uninstall-systemd.sh" --help >/dev/null
+  "${extract_dir}/machinarchy-agent_v9.8.7_linux_${arch}/rollback-systemd.sh" --help >/dev/null
 done
 
 (

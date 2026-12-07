@@ -27,6 +27,30 @@ controller key along with the request.
 | Logs | One line per task in `ROOT/exec/tasks.log`: time, task, Operation ID, outcome. Never argv, environment or output. `systemd` logs the unit name of a detached run, and the program is visible in the process list. |
 | Lost runs | If a supervisor is killed, the run is `lost` and is never rerun; under `setsid` its program may still be running until `cancel`; `cleanup` and the sweep keep the target while it does. A program is identified by its first process (boot ID and start time): once that has exited, others left in its group are neither found nor signalled. |
 
+## Root executor service (privileged tasks)
+
+ADR-0007, machinarchy ADR-075 §4. Off unless installed
+(`install.sh --privileged`), with an empty allow list.
+
+| Property | Detail |
+|---|---|
+| Trust | **The controller signing key is root** for every task the host's allow list names. With `exec.run` listed, that is any command as root. |
+| Local veto | `/etc/machinarchy/executor/allow`. The controller cannot change it, except by running a root command or upload the host already allows (`exec.run`, `executor.upgrade`). |
+| Who can reach it | root and members of `machinarchy-exec` (socket mode `0660`, plus a kernel peer-credential check). `machagent` and chosen SSH logins. |
+| What they can do | Submit requests the controller signed. Not forge, change, replay or redirect them: the service verifies with its own `trusted-keys`, compares its own `host-id` and keeps its own ledger. They can see a request they carry, drop it, or delay it until it expires. |
+| From the caller | Only the envelope (and the upgrade build, checked against the signed SHA-256). No key, path, allow list, environment or working directory. |
+| Files | `trusted-keys`, `host-id` and `allow` are used only if they and their directory are root-owned and not writable by group or others; otherwise nothing runs. |
+| Never mixed | The privileged mark is inside the signed body, so a signature for an unprivileged run is refused as root. A privileged request never falls back to the sender's privileges. |
+| Agent sandbox | Unchanged: `NoNewPrivileges=true`, no setuid program. |
+| Service sandbox | Deliberately small (`ProtectHome`, `PrivateTmp`, kernel and clock protections, bounded runtime): tasks must be able to administer the host. |
+| Upgrade | A signed `executor.upgrade` replaces the root binary, with an older one too. Leave it off the allow list to prevent that. It keeps one previous build. |
+| Replay | As in ephemeral mode: the ledger is pruned 2 minutes after expiry, so a clock set back can revive a pruned request. |
+| Denial of service | At most 8 connections; a member of the group can occupy them. |
+| Logs | One line per task in `/var/lib/machinarchy-executor/exec/tasks.log`; refusals are only in the replies. |
+
+Logging in over SSH as root and running the uploaded executor without the
+service has none of these host-side controls. Prefer the service.
+
 ## Threats addressed
 
 - **Forged or replayed commands from anyone on the network path or inside the controller's queue.** The agent
@@ -43,9 +67,12 @@ controller key along with the request.
 
 ## Residual risks
 
-- A compromised controller signing key can command every agent. Keep it in an
+- A compromised controller signing key can command every agent, and is root on
+  hosts for the tasks their root executor allows. Keep it in an
   HSM or KMS where possible, and rotate it by redeploying the public key to
   agents.
+- The root executor service is a root process that parses input from
+  unprivileged callers.
 - The gateway must limit streams, message sizes and call rates to bound denial of service.
 - The Docker image uses Debian slim plus the `systemd` package to provide
   `systemctl`. Talking to D-Bus directly would allow a distroless image.

@@ -69,6 +69,18 @@ The reply's `refusal.code` says why nothing ran ([protocol](protocol.md#ephemera
 
 Task outcomes are in `ROOT/exec/tasks.log`.
 
+## Privileged tasks
+
+| `code` | Cause and fix |
+|---|---|
+| `privileged_executor_missing` | The service is not installed or its socket is not active: `systemctl status machinarchy-executor.socket`. |
+| `privileged_executor_denied` | The agent or SSH login is not in `machinarchy-exec`. Add it, then restart the agent or open a new session. |
+| `task_not_allowed_on_host` | Add the task to `/etc/machinarchy/executor/allow`. |
+| `wrong_target` | `/etc/machinarchy/executor/host-id` is not this host's ID. |
+| `bad_signature` | `trusted-keys` lacks the controller's current key. |
+| `unavailable` | `trusted-keys` or `host-id` is missing, malformed, or not root-owned and closed to others; the journal says which. |
+| `privileged_reply_lost` | The outcome is unknown: check the host before retrying. Also seen when 8 tasks already run. |
+
 ## Custom facts
 
 Put `key=value` lines in `/etc/machinarchy/facts.d/<name>.facts`, owned by
@@ -92,7 +104,8 @@ change the key without stopping any agent:
    (`MACHINARCHY_AGENT_GATEWAY_NEXT_PUBLIC_KEY`, see machinarchy
    `docs/operations.md`). `GET /api/v1/agents/controller-key` then returns
    both keys. The controller still signs with the current one.
-2. **Every agent:** pin both keys and restart:
+2. **Every agent:** pin both keys and restart (with a root executor, also list
+   both keys, one per line, in `/etc/machinarchy/executor/trusted-keys`):
    `MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=<current>,<next>`. A restart
    keeps the identity and lease (they are in the state file).
 3. **Controller:** sign with the next key (make it current). Agents pinning

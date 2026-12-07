@@ -44,6 +44,8 @@ for arch in amd64 arm64; do
   install -m 0755 "${binary}" "${stage_dir}/machinarchy-agent"
   install -m 0644 "${repo_root}/deployments/systemd/machinarchy-agent.service" "${stage_dir}/machinarchy-agent.service"
   install -m 0644 "${repo_root}/deployments/systemd/agent.env.example" "${stage_dir}/agent.env.example"
+  install -m 0644 "${repo_root}/deployments/systemd/machinarchy-executor.socket" "${stage_dir}/machinarchy-executor.socket"
+  install -m 0644 "${repo_root}/deployments/systemd/machinarchy-executor@.service" "${stage_dir}/machinarchy-executor@.service"
   install -m 0755 "${repo_root}/scripts/install-systemd.sh" "${stage_dir}/install-systemd.sh"
   install -m 0755 "${repo_root}/scripts/uninstall-systemd.sh" "${stage_dir}/uninstall-systemd.sh"
   install -m 0755 "${repo_root}/scripts/rollback-systemd.sh" "${stage_dir}/rollback-systemd.sh"

@@ -111,6 +111,8 @@ Full reference: [docs/configuration.md](docs/configuration.md).
 
 - systemd: [docs/deployment/systemd.md](docs/deployment/systemd.md)
 - Docker: [docs/deployment/docker.md](docs/deployment/docker.md)
+- Privileged tasks (optional, systemd):
+  [root executor service](docs/deployment/systemd.md#8-root-executor-service-privileged-tasks).
 - Health: `machinarchy-agent --healthcheck` exits 0 while the agent is
   enrolled and holds an unexpired lease (the image's `HEALTHCHECK`). It needs
   only the state file. The agent serves no HTTP.
@@ -135,6 +137,8 @@ Full reference: [docs/configuration.md](docs/configuration.md).
 | `internal/transport` | gRPC client of the controller's agent gateway |
 | `internal/dispatch` | Bounded execution, recovery, result outbox |
 | `internal/capabilities` | Host capabilities |
+| `internal/ephemeral` | One-request `exec --stdio` mode |
+| `internal/rootexec`, `internal/forward` | Root executor service and its client |
 | `internal/fakecontroller` | Reference controller used by integration tests |
 
 ## License
