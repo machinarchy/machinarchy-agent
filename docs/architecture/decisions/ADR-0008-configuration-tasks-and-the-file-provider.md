@@ -95,10 +95,10 @@ Value delivery and the salted digest of machinarchy ADR-079 §3 come later
 ## Implementation notes (added after acceptance; not part of D1–D6)
 
 - **Apply with nothing to change reports `unchanged` before the fingerprint is
-  compared.** The provider contract (§2 rule 4) says a differing fingerprint
-  gives `stale_plan`; rule 5 and the vision's exit check say applying the same
-  plan twice reports no change. Writing nothing satisfies the purpose of rule
-  4. The contract text should be amended to match, or this reversed.
+  compared.** Kept by the owner on 2026-12-07; the provider contract (§2 rules
+  4 and 5) was amended to match. `stale_plan` applies when something would be
+  written. Without this, applying the same plan twice would fail, against rule 5
+  and the vision's exit check.
 - An existing file over 16 MiB is refused (`precondition_failed`), to bound
   what is read.
 - Owners and groups are resolved from local account files only: the release is

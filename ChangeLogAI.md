@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-07 — `unchanged` before `stale_plan` confirmed (controller roadmap 48.1)
+
+- **Docs only:** the owner kept the behaviour; the ADR-0008 note records it and the controller's provider contract was amended.
+- **Files:** ADR-0008, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`. No code change, so no tests run.
+
 ## 2026-12-07 — `file` provider and configuration tasks (controller roadmap 48.1, ADR-0008)
 
 - **Added:** `internal/providers` (task runner and `file` provider); `config.observe`/`config.apply` in the root executor service with host scope lines; the resident agent forwards them (envelope up to 192 KiB, removed when done); `make container-test`.
