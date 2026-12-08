@@ -7,6 +7,11 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- Published container images carry an SBOM and build provenance, are scanned
+  for CRITICAL and HIGH findings that have a fix, and are signed with Cosign. They are published
+  only after CI passes.
+- The container image installs the Debian package fixes available when it is
+  built.
 - The `directory` item type (ADR-0010): owner, group and mode of one directory,
   creation without missing parents, removal when empty; never recursive. System
   directories are refused. Allow it per host, for example

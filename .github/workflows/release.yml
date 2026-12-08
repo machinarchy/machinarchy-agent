@@ -18,6 +18,9 @@ on:
       new_release_tag:
         description: "Release Git tag"
         value: ${{ jobs.release.outputs.new_release_tag }}
+      release_sha:
+        description: "Commit of the release"
+        value: ${{ jobs.release.outputs.release_sha }}
     secrets:
       RELEASE_APP_CLIENT_ID:
         description: "Client ID of the GitHub App that releases"
@@ -68,8 +71,7 @@ jobs:
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "::notice::Release channel: $channel (branch $BRANCH)"
 
-      # GitHub signs the commits an App makes through the API, and the tag an App
-      # creates starts docker.yml.
+      # GitHub signs the commits an App makes through the API.
       - name: Create the release App token
         id: app_token
         if: ${{ !inputs.dry_run }}

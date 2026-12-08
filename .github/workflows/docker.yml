@@ -1,11 +1,12 @@
+# Pull requests build the image and check it. Publishing is called by ci.yml, so
+# it runs only after the checks pass: build with SBOM and provenance, scan the
+# pushed digest, then sign it. See .github/WORKFLOWS.md, "Container image".
 name: Container image
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
     paths:
+      - .github/workflows/docker.yml
       - Dockerfile
       - .dockerignore
       - compose.yaml
@@ -18,13 +19,25 @@ on:
       - '**/*.go'
       - go.mod
       - go.sum
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release Git tag (vX.Y.Z); empty for a main build without a release"
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: "Commit to build"
+        required: true
+        type: string
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  image:
+  check:
+    name: Build and check the image
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -32,14 +45,40 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 \
+            --build-arg VERSION="pr-${PR_NUMBER}" \
+            --build-arg COMMIT="${GITHUB_SHA}" \
+            --build-arg BUILD_TIME="$(git log -1 --format=%cI)" \
+            --tag machinarchy-agent:ci --load .
+          # The image must start, report its version and carry the health check.
+          docker run --rm machinarchy-agent:ci --version
+          test "$(docker image inspect machinarchy-agent:ci --format '{{.Config.User}}')" = "10001:10001"
+          docker image inspect machinarchy-agent:ci --format '{{json .Config.Healthcheck.Test}}' | grep -q -- --healthcheck
+
+  publish:
+    name: Build and push the image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.mod
-            go.sum
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -52,46 +91,123 @@ jobs:
       - name: Derive image metadata
         id: meta
         shell: bash
-        run: |
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            TAG="${GITHUB_REF_NAME#v}"
-          else
-            TAG="sha-${GITHUB_SHA::12}"
-          fi
-          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-
-      - name: Login to GHCR
-        if: github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: echo "${GH_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
-
-      - name: Build image (pull requests)
-        if: github.event_name == 'pull_request'
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          docker buildx build --platform linux/amd64 \
-            --build-arg VERSION=pr-${{ github.event.number }} \
-            --build-arg COMMIT="${GITHUB_SHA}" \
-            --build-arg BUILD_TIME="$(git log -1 --format=%cI)" \
-            --tag machinarchy-agent:ci --load .
-          # The image must start, report its version and carry the health check.
-          docker run --rm machinarchy-agent:ci --version
-          test "$(docker image inspect machinarchy-agent:ci --format '{{.Config.User}}')" = "10001:10001"
-          docker image inspect machinarchy-agent:ci --format '{{json .Config.Healthcheck.Test}}' | grep -q -- --healthcheck
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          commit="$(git rev-parse HEAD)"
+          sha_tag="sha-${commit::12}"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]] || {
+              echo "::error::Unexpected release tag: $RELEASE_TAG"
+              exit 1
+            }
+            version="${RELEASE_TAG#v}"
+          else
+            version="$sha_tag"
+          fi
+          {
+            echo "image=${image}"
+            echo "version=${version}"
+            echo "commit=${commit}"
+            echo "build_time=$(git log -1 --format=%cI)"
+            echo "tags<<TAGS"
+            echo "${image}:${version}"
+            if [[ -n "$RELEASE_TAG" ]]; then
+              echo "${image}:${sha_tag}"
+              # Only a stable release may move latest.
+              [[ "$version" == *-* ]] || echo "${image}:latest"
+            fi
+            echo "TAGS"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
       - name: Build and push image
-        if: github.event_name != 'pull_request'
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ steps.meta.outputs.commit }}
+            BUILD_TIME=${{ steps.meta.outputs.build_time }}
+          provenance: true
+          sbom: true
+
+  scan:
+    name: Scan the published digest
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Scan with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          # Debian has no fix for some CVEs in the base packages; only
+          # findings a rebuild can remove block signing.
+          ignore-unfixed: true
+          limit-severities-for-sarif: true
+          exit-code: "1"
+
+      - name: Upload Trivy results to GitHub code scanning
+        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        continue-on-error: true # Supplemental; Trivy's exit code gates signing.
+        with:
+          sarif_file: trivy-results.sarif
+
+  sign:
+    name: Sign the published digest
+    needs: [publish, scan]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign with GitHub OIDC
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
-          TAG_ARGS=(--tag '${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}')
-          # Only stable semver releases may move the default latest tag.
-          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\+[0-9A-Za-z.-]+)?$ ]]; then
-            TAG_ARGS+=(--tag '${{ steps.meta.outputs.image }}:latest')
-          fi
-          docker buildx build --platform linux/amd64,linux/arm64 \
-            --build-arg VERSION='${{ steps.meta.outputs.tag }}' \
-            --build-arg COMMIT='${{ github.sha }}' \
-            --build-arg BUILD_TIME="$(git log -1 --format=%cI)" \
-            "${TAG_ARGS[@]}" \
-            --push .
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || {
+            echo "::error::No valid image digest; refusing to sign."
+            exit 1
+          }
+          cosign sign --yes "${IMAGE}@${DIGEST}"
+          echo "Signed ${IMAGE}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"

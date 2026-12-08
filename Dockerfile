@@ -30,10 +30,13 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 # Debian slim rather than distroless: service management shells out to the
 # host's systemd through systemctl over the mounted D-Bus socket.
+# The upgrade picks up Debian fixes released after the pinned base image, so the
+# runtime packages are those current at build time.
 # debian:bookworm-slim
 FROM debian@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS runtime
 
 RUN apt-get update \
+    && apt-get upgrade --no-install-recommends -y \
     && apt-get install --no-install-recommends -y ca-certificates systemd \
     && rm -rf /var/lib/apt/lists/* \
     && test -x /usr/bin/systemctl \
