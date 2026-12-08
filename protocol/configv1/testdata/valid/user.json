@@ -1,0 +1,38 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "app",
+      "type": "user",
+      "spec": {
+        "name": "app",
+        "uid": 2000,
+        "system": true,
+        "group": "app",
+        "groups": [
+          "adm",
+          "web-data"
+        ],
+        "home": "/srv/app",
+        "shell": "/usr/sbin/nologin",
+        "comment": "App service, no login"
+      }
+    },
+    {
+      "id": "bare",
+      "type": "user",
+      "spec": {
+        "name": "_bare",
+        "groups": []
+      }
+    },
+    {
+      "id": "old",
+      "type": "user",
+      "spec": {
+        "name": "old",
+        "state": "absent"
+      }
+    }
+  ]
+}

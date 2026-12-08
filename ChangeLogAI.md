@@ -1,5 +1,14 @@
 # AI Change Log
 
+## 2026-12-09 — `user` and `group` item types (ADR-0013)
+
+- **Decided (owner):** ADR-0013 accepted as proposed (controller roadmap E4, 55.1).
+- **Added:** `protocol/configv1` types, specs, schemas and fixtures; `internal/providers` `user` and `group` providers; `internal/rootexec` scope lines for both, and `config.apply group` lines as the grant of memberships, also for a plan.
+- **Security:** protected accounts and groups are refused whatever the scope says; no password, key or home directory is touched.
+- **Files:** `protocol/configv1/`, `internal/providers/`, `internal/rootexec/`, `internal/schemacheck/`, `scripts/test-distributions.sh`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/`.
+- **Limitations:** accounts created with `system: true` cannot be removed by an item; local accounts only.
+- **Checks run:** `make check`: pass (`systemd-analyze` skipped on macOS); `make vuln`: pass; `make distro-test` on Debian 12 and 13, Ubuntu 24.04 and 26.04 and Rocky Linux 9, linux/amd64 only: pass; 30 s fuzz of the document and task input parsers: pass; the account tools by hand under the unit's protections as a transient unit on Debian 12 and Rocky Linux 9: pass. Not run: arm64, and a task through the installed executor unit.
+
 ## 2026-12-09 — ADR-0012 D3 amended
 
 - **Docs and a comment:** the owner accepted that `enable` and `disable` reload systemd. No behaviour change.

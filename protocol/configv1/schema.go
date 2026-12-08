@@ -22,6 +22,12 @@ var packageSchema []byte
 //go:embed schema/service.schema.json
 var serviceSchema []byte
 
+//go:embed schema/user.schema.json
+var userSchema []byte
+
+//go:embed schema/group.schema.json
+var groupSchema []byte
+
 // Identifiers of the schemas; the document schema refers to the item schemas.
 const (
 	DocumentSchemaID  = "https://machinarchy.io/schemas/config/v1/config-v1.schema.json"
@@ -29,6 +35,8 @@ const (
 	DirectorySchemaID = "https://machinarchy.io/schemas/config/v1/directory.schema.json"
 	PackageSchemaID   = "https://machinarchy.io/schemas/config/v1/package.schema.json"
 	ServiceSchemaID   = "https://machinarchy.io/schemas/config/v1/service.schema.json"
+	UserSchemaID      = "https://machinarchy.io/schemas/config/v1/user.schema.json"
+	GroupSchemaID     = "https://machinarchy.io/schemas/config/v1/group.schema.json"
 )
 
 // DocumentSchema returns the schema of a document.
@@ -45,3 +53,9 @@ func PackageSchema() []byte { return append([]byte(nil), packageSchema...) }
 
 // ServiceSchema returns the schema of a service item spec.
 func ServiceSchema() []byte { return append([]byte(nil), serviceSchema...) }
+
+// UserSchema returns the schema of a user item spec.
+func UserSchema() []byte { return append([]byte(nil), userSchema...) }
+
+// GroupSchema returns the schema of a group item spec.
+func GroupSchema() []byte { return append([]byte(nil), groupSchema...) }

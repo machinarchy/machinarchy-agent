@@ -104,15 +104,16 @@ func (s *Service) hostID() (string, error) {
 
 // taskAllowed: a missing, unreadable or unsafe allow list allows nothing. A
 // configuration task is allowed by its scope lines only (ADR-0008 D3), which
-// are returned; a bare task name allows nothing.
-func (s *Service) taskAllowed(task string) (bool, []scopeEntry) {
+// are returned, with the config.apply lines that say which groups a user item
+// may give or take (ADR-0013 D8); a bare task name allows nothing.
+func (s *Service) taskAllowed(task string) (allowed bool, scope, grants []scopeEntry) {
 	lines, err := s.lines("allow")
 	if err != nil {
-		return false, nil
+		return false, nil, nil
 	}
 	if task == agentv1.TaskConfigObserve || task == agentv1.TaskConfigApply {
-		scope := scopeOf(lines, task)
-		return len(scope) > 0, scope
+		scope = scopeOf(lines, task)
+		return len(scope) > 0, scope, scopeOf(lines, agentv1.TaskConfigApply)
 	}
-	return slices.Contains(lines, task), nil
+	return slices.Contains(lines, task), nil, nil
 }

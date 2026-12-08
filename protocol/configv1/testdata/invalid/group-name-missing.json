@@ -1,0 +1,12 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "a",
+      "type": "group",
+      "spec": {
+        "gid": 2000
+      }
+    }
+  ]
+}

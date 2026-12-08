@@ -157,7 +157,8 @@ func TestInScope(t *testing.T) {
 	lines := []string{"config.apply file /etc/myapp/", "config.apply file /etc/motd", "config.apply file /srv/with space/",
 		"config.observe file /", "config.apply package /etc/",
 		"config.apply package nginx", "config.apply package web*", "config.apply package lib/", "config.apply file nginx",
-		"config.apply service nginx.service", "config.apply service getty@.service", "config.apply service nginx", "config.apply service /etc/"}
+		"config.apply service nginx.service", "config.apply service getty@.service", "config.apply service nginx", "config.apply service /etc/",
+		"config.apply user app", "config.apply user web*", "config.apply group sudo", "config.apply group /etc/"}
 	apply := scopeOf(lines, agentv1.TaskConfigApply)
 	for key, want := range map[string]bool{
 		"/etc/myapp/a": true, "/etc/myapp/a/b": true, "/etc/motd": true, "/srv/with space/x": true,
@@ -179,7 +180,11 @@ func TestInScope(t *testing.T) {
 			t.Errorf("inScope(service %q) = %v", key, got)
 		}
 	}
-	if inScope(apply, "file", "nginx") || len(apply) != 5 {
+	// A user or group line names exactly one account.
+	if !inScope(apply, "user", "app") || inScope(apply, "user", "sudo") || !inScope(apply, "group", "sudo") || inScope(apply, "group", "app") {
+		t.Errorf("user and group lines: %+v", apply)
+	}
+	if inScope(apply, "file", "nginx") || len(apply) != 7 {
 		t.Errorf("a line that is no path was kept: %+v", apply)
 	}
 	if !inScope(scopeOf(lines, agentv1.TaskConfigObserve), "file", "/anything") {
@@ -303,5 +308,18 @@ func TestAppliesDoNotOverlap(t *testing.T) {
 	}
 	if content, err := os.ReadFile(target); err != nil || string(content) != "from-first" {
 		t.Fatalf("content = %q, %v", content, err)
+	}
+}
+
+// A plan is judged by the groups an apply may give or take (ADR-0013 D8).
+func TestGroupGrantsComeFromApplyLines(t *testing.T) {
+	h := newHost(t)
+	h.config("allow", "config.observe user app\nconfig.observe group web\nconfig.apply group sudo\n")
+	allowed, scope, grants := h.service.taskAllowed(agentv1.TaskConfigObserve)
+	if !allowed || !inScope(scope, configv1.TypeUser, "app") {
+		t.Fatalf("scope = %+v", scope)
+	}
+	if !inScope(grants, configv1.TypeGroup, "sudo") || inScope(grants, configv1.TypeGroup, "web") {
+		t.Fatalf("grants = %+v", grants)
 	}
 }

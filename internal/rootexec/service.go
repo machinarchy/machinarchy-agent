@@ -141,7 +141,7 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 	default:
 		return s.refusal(task.commandID, agentv1.RefusalUnavailable, "the replay ledger could not be written")
 	}
-	allowed, scope := s.taskAllowed(task.task)
+	allowed, scope, grants := s.taskAllowed(task.task)
 	if !allowed {
 		return s.refusal(task.commandID, agentv1.CodeTaskNotAllowed, "the allow list of this host does not name the task")
 	}
@@ -171,7 +171,7 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 		}
 		finish(reply, output, err, "executor.upgrade failed")
 	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
-		s.configure(conn, task, input.config, input.secrets, scope, reply)
+		s.configure(conn, task, input.config, input.secrets, scope, grants, reply)
 	}
 	ledger.LogTask(s.now(), task.task, task.operationID, *reply.ExitCode, reply.TimedOut, reply.Cancelled)
 	return reply

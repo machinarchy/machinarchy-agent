@@ -25,6 +25,8 @@ func compile(t *testing.T) *jsonschema.Schema {
 		configv1.DirectorySchemaID: configv1.DirectorySchema(),
 		configv1.PackageSchemaID:   configv1.PackageSchema(),
 		configv1.ServiceSchemaID:   configv1.ServiceSchema(),
+		configv1.UserSchemaID:      configv1.UserSchema(),
+		configv1.GroupSchemaID:     configv1.GroupSchema(),
 	} {
 		document, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 		if err != nil {

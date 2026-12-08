@@ -346,6 +346,20 @@ The executor does not run `daemon-reload`: after changing the file of a running
 unit, reload systemd yourself. `enable` and `disable` reload it as `systemctl`
 does.
 
+A `user` or `group` line names one account exactly:
+
+```
+config.observe user app
+config.apply user app
+config.apply group www-data
+```
+
+A `user` item may give or take a group, or set it as primary, only when a
+`config.apply group` line names that group, also for a plan. **Such a line for
+`sudo`, `wheel` or `docker` lets the controller give that account root**, and it
+also lets a `group` item manage the group. The executor sets no password or SSH
+key and creates no home directory: make the home yourself before anyone logs in.
+
 - Check: a privileged `executor.probe` from the controller, then
   `journalctl -u 'machinarchy-executor@*'`.
 - Upgrade: any later installer run also upgrades the root executor. It does not
