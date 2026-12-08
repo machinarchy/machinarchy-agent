@@ -44,7 +44,7 @@ func TestConfigTasksDoNotLeak(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
 		defer cancel()
 		_, _ = h.client.Forward(ctx, seal(t, controllerKey, agentv1.KindCommand,
-			command(agentv1.TaskConfigApply, configInput(t, stale))), agentv1.TaskConfigApply)
+			command(agentv1.TaskConfigApply, configInput(t, stale))), agentv1.TaskConfigApply, nil)
 		for len(h.served) > 0 {
 			<-h.served
 		}

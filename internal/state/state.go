@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
 
 const (
@@ -73,6 +74,10 @@ type Operation struct {
 	// unchanged to the root executor service (ADR-0007). It is set only until
 	// the operation is done, so an older agent can read the state again.
 	Envelope []byte `json:"privileged_envelope,omitempty"`
+	// SecretsCommandID and SecretBindings are set for a configuration task that
+	// refers to secrets, until it is done. A value is never stored.
+	SecretsCommandID string                   `json:"secrets_command_id,omitempty"`
+	SecretBindings   []configv1.SecretBinding `json:"secret_bindings,omitempty"`
 }
 
 // Document is the persisted state.

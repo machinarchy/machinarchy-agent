@@ -50,9 +50,6 @@ func FileType(options FileOptions) Type {
 		if options.Refused(spec.Path) {
 			return nil, failure(configv1.ClassNotAllowed, "no item may manage this path")
 		}
-		if spec.ContentFrom != nil {
-			return nil, failure(configv1.ClassSecretUnavailable, "this executor cannot receive secret values yet")
-		}
 		return newFile(options, spec)
 	}
 }
@@ -124,14 +121,30 @@ type file struct {
 	owner   string
 	group   string
 	mode    uint32
+	// secret is the reference content comes from, or nil.
+	secret *configv1.SecretRef
 }
+
+func (f *file) SecretRef() (configv1.SecretRef, bool) {
+	if f.secret == nil {
+		return configv1.SecretRef{}, false
+	}
+	return *f.secret, true
+}
+
+func (f *file) UseSecret(value []byte) { f.content = value }
 
 func newFile(options FileOptions, spec configv1.FileSpec) (*file, error) {
 	f := &file{options: options, path: spec.Path, present: spec.State == nil || *spec.State == configv1.StatePresent}
 	if !f.present {
 		return f, nil
 	}
-	f.content = []byte(*spec.Content)
+	fallbackMode := configv1.DefaultMode
+	if spec.ContentFrom != nil {
+		f.secret, fallbackMode = &spec.ContentFrom.Secret, configv1.DefaultSecretMode
+	} else {
+		f.content = []byte(*spec.Content)
+	}
 	value := func(given *string, fallback string) string {
 		if given != nil {
 			return *given
@@ -139,7 +152,7 @@ func newFile(options FileOptions, spec configv1.FileSpec) (*file, error) {
 		return fallback
 	}
 	f.owner, f.group = value(spec.Owner, configv1.DefaultOwner), value(spec.Group, configv1.DefaultGroup)
-	mode, err := strconv.ParseUint(value(spec.Mode, configv1.DefaultMode), 8, 32)
+	mode, err := strconv.ParseUint(value(spec.Mode, fallbackMode), 8, 32)
 	if err != nil {
 		return nil, failure(configv1.ClassInvalidSpec, "mode is not an octal number")
 	}

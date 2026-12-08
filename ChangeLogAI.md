@@ -1,5 +1,19 @@
 # AI Change Log
 
+## 2026-12-08 — ADR-0009 accepted (controller roadmap 50.2)
+
+- **Docs only:** the owner accepted D1–D6.
+- **Files:** ADR-0009, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`. No code change, so no tests run.
+
+## 2026-12-08 — Secret values for configuration tasks (controller roadmap 50.2, ADR-0009)
+
+- **Added:** salted secret bindings in the task input; the `Secrets` gateway method and its fetch by the resident agent; the secret line of `exec --stdio` and of the executor socket; `file` content from a secret, mode `0600` by default.
+- **Why:** machinarchy ADR-079 §3.
+- **Files:** `protocol/{agentv1,configv1}`, `internal/{app,dispatch,ephemeral,forward,providers,rootexec,state,transport,fakecontroller}`, `CHANGELOG.md`, `docs/{protocol,security}.md`, ADR-0008, ADR-0009, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `make container-test`, 30 s of `FuzzDecodeTaskInput`. With the controller in `go.work`, its `hostaccess` and `domain` tests pass; its `TestProtocolGoldenFixtures` fails until it verifies the two new fixtures (50.3).
+- **Not done:** the controller side (50.3); masking of results beyond providers not echoing values; an independent review; a real systemd host.
+
 ## 2026-12-07 — Queued privileged input stored once; leak test (controller roadmap 48.1)
 
 - **Changed:** the resident agent keeps a waiting privileged operation as its signed envelope only, not also its input; the 8 MiB bound counts envelopes.

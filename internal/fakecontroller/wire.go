@@ -41,6 +41,7 @@ type service interface {
 	register(context.Context, *frame) (*frame, error)
 	renew(context.Context, *frame) (*frame, error)
 	sendResult(context.Context, *frame) (*frame, error)
+	secrets(context.Context, *frame) (*frame, error)
 	commands(grpc.ServerStream) error
 }
 
@@ -65,6 +66,7 @@ var serviceDesc = grpc.ServiceDesc{
 		unary(agentv1.MethodRegister, service.register),
 		unary(agentv1.MethodRenew, service.renew),
 		unary(agentv1.MethodSendResult, service.sendResult),
+		unary(agentv1.MethodSecrets, service.secrets),
 	},
 	Streams: []grpc.StreamDesc{{
 		StreamName: agentv1.MethodCommands, ServerStreams: true, ClientStreams: true,

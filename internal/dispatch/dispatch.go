@@ -47,6 +47,8 @@ type Options struct {
 	// Privileged reaches the root executor service; nil refuses privileged
 	// operations as privileged_executor_missing.
 	Privileged Forwarder
+	// Secrets fetches secret values; nil delivers none.
+	Secrets SecretSource
 }
 
 // Dispatcher runs operations. Create with New and drive with Run.
@@ -330,6 +332,7 @@ func (d *Dispatcher) finish(op *state.Operation, status agentv1.OperationStatus,
 	completed := now
 	op.Phase = state.PhaseDone
 	op.Input, op.Envelope = nil, nil
+	op.SecretsCommandID, op.SecretBindings = "", nil
 	op.Result = &agentv1.Result{
 		ProtocolVersion: agentv1.ProtocolVersion, AgentID: d.opts.AgentID, OperationID: op.OperationID,
 		Capability: op.Capability, Status: status, Code: code, Output: output,

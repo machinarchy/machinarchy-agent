@@ -110,6 +110,7 @@ func (e *executor) handle() *agentv1.ExecReply {
 	if err != nil {
 		return e.refusal("", agentv1.RefusalInvalidRequest, "the request could not be read within its size and time limits")
 	}
+	input, secrets := agentv1.CutExecSecrets(input)
 	request, envelope, refused := e.open(input)
 	if refused != nil {
 		return refused
@@ -126,7 +127,11 @@ func (e *executor) handle() *agentv1.ExecReply {
 	}
 	// Before anything local: a privileged request never runs unprivileged.
 	if request.Privileged {
-		return e.forward(&request, envelope)
+		return e.forward(&request, envelope, secrets)
+	}
+	// Only the root executor service takes secret values.
+	if len(secrets) > 0 {
+		return e.refusal(request.CommandID, agentv1.RefusalInvalidRequest, "only a privileged request takes secret values")
 	}
 	var argv []string
 	if request.Action == agentv1.ExecActionLaunch {
@@ -179,6 +184,9 @@ func (e *executor) record(dir *stateDir, request *agentv1.ExecRequest) *agentv1.
 	}
 }
 
+// maxInput bounds stdin: the request and the line of secret values.
+const maxInput = agentv1.MaxCommandMessageBytes + agentv1.MaxSecretValuesBytes + 1
+
 // readInput reads stdin to EOF, bounded in size and time.
 func (e *executor) readInput() ([]byte, error) {
 	type read struct {
@@ -187,12 +195,12 @@ func (e *executor) readInput() ([]byte, error) {
 	}
 	done := make(chan read, 1)
 	go func() {
-		data, err := io.ReadAll(io.LimitReader(e.Stdin, agentv1.MaxCommandMessageBytes+1))
+		data, err := io.ReadAll(io.LimitReader(e.Stdin, maxInput+1))
 		done <- read{data, err}
 	}()
 	select {
 	case result := <-done:
-		if result.err == nil && len(result.data) > agentv1.MaxCommandMessageBytes {
+		if result.err == nil && len(result.data) > maxInput {
 			result.err = errors.New("input too large")
 		}
 		return result.data, result.err

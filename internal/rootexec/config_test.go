@@ -209,7 +209,7 @@ func TestConfigTaskStops(t *testing.T) {
 	// A caller that goes away.
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	if _, err := h.client.Forward(ctx, seal(t, controllerKey, agentv1.KindCommand, command(agentv1.TaskConfigObserve, input)), agentv1.TaskConfigObserve); err == nil {
+	if _, err := h.client.Forward(ctx, seal(t, controllerKey, agentv1.KindCommand, command(agentv1.TaskConfigObserve, input)), agentv1.TaskConfigObserve, nil); err == nil {
 		t.Fatal("expected no reply")
 	}
 	select {
@@ -265,7 +265,7 @@ func TestAppliesDoNotOverlap(t *testing.T) {
 	envelope := seal(t, controllerKey, agentv1.KindCommand, command(agentv1.TaskConfigApply, configInput(t, first)))
 	done := make(chan agentv1.ExecReply, 1)
 	go func() {
-		reply, _ := h.client.Forward(context.Background(), envelope, agentv1.TaskConfigApply)
+		reply, _ := h.client.Forward(context.Background(), envelope, agentv1.TaskConfigApply, nil)
 		done <- reply
 	}()
 	<-writing

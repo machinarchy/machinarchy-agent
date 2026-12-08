@@ -26,6 +26,10 @@ const (
 	// signed RenewRequest naming its current lease, then receives one signed
 	// Command at a time and acknowledges each with its command ID.
 	MethodCommands = "Commands"
+	// MethodSecrets is unary: a signed SecretsRequest, answered with a signed
+	// SecretsResponse. The controller answers only an agent that presented its
+	// client certificate, for an unexpired command it holds.
+	MethodSecrets = "Secrets"
 )
 
 // MaxAckBytes bounds one acknowledgement on a Commands stream.

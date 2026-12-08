@@ -22,7 +22,7 @@ type forwarder struct {
 	err   error
 }
 
-func (f *forwarder) Forward(_ context.Context, envelope []byte, task string) (agentv1.ExecReply, error) {
+func (f *forwarder) Forward(_ context.Context, envelope []byte, task string, _ []byte) (agentv1.ExecReply, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, task+" "+string(envelope))
@@ -226,7 +226,7 @@ func TestQueuedPrivilegedCommandsAreBoundedInBytes(t *testing.T) {
 // held answers only when released.
 type held struct{ release chan struct{} }
 
-func (h held) Forward(ctx context.Context, _ []byte, _ string) (agentv1.ExecReply, error) {
+func (h held) Forward(ctx context.Context, _ []byte, _ string, _ []byte) (agentv1.ExecReply, error) {
 	select {
 	case <-h.release:
 	case <-ctx.Done():

@@ -42,6 +42,9 @@ type Client interface {
 	SendResult(ctx context.Context, payload []byte) error
 	// Commands opens the command stream with a signed, lease-bound request.
 	Commands(ctx context.Context, open []byte) (CommandStream, error)
+	// Secrets sends a signed, lease-bound request for the secret values of a
+	// command and returns the signed answer.
+	Secrets(ctx context.Context, payload []byte) ([]byte, error)
 	// Connected reports whether the connection to the controller is up.
 	Connected() bool
 	// Close releases the connection.
@@ -222,6 +225,10 @@ func (c *client) Renew(ctx context.Context, payload []byte) ([]byte, error) {
 func (c *client) SendResult(ctx context.Context, payload []byte) error {
 	_, err := c.unary(ctx, agentv1.MethodSendResult, payload)
 	return err
+}
+
+func (c *client) Secrets(ctx context.Context, payload []byte) ([]byte, error) {
+	return c.unary(ctx, agentv1.MethodSecrets, payload)
 }
 
 type commandStream struct {

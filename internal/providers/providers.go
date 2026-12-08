@@ -30,6 +30,13 @@ type Resource interface {
 	Apply(ctx context.Context, observed Observation) (changed bool, err error)
 }
 
+// secretUser is a Resource whose spec refers to a secret. UseSecret is called
+// with the value before Observe.
+type secretUser interface {
+	SecretRef() (configv1.SecretRef, bool)
+	UseSecret(value []byte)
+}
+
 // Observation holds the current managed properties. It stays on the host.
 type Observation interface {
 	// Properties is the value the fingerprint covers.
@@ -65,6 +72,8 @@ type Request struct {
 	Input configv1.TaskInput
 	// Allowed is the host scope: whether this task may act on the target.
 	Allowed func(itemType, key string) bool
+	// Secrets are the values that matched the task (configv1.MatchSecrets).
+	Secrets map[configv1.SecretRef][]byte
 }
 
 // Run handles the items one at a time, in order. A failed item does not stop
@@ -109,6 +118,16 @@ func runItem(ctx context.Context, types Types, request Request, item configv1.Ta
 	}
 	if request.Allowed == nil || !request.Allowed(item.Type, resource.Key()) {
 		return fail(failure(configv1.ClassNotAllowed, "the target is outside what this host allows"))
+	}
+	if user, ok := resource.(secretUser); ok {
+		if ref, needed := user.SecretRef(); needed {
+			// There is no cached or default value (machinarchy ADR-079 §3).
+			value, given := request.Secrets[ref]
+			if !given {
+				return fail(failure(configv1.ClassSecretUnavailable, "the value of the referenced secret was not delivered"))
+			}
+			user.UseSecret(value)
+		}
 	}
 	observed, err := resource.Observe(ctx)
 	if err != nil {

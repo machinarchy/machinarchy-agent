@@ -110,7 +110,7 @@ func (h *host) send(envelope []byte, task string) agentv1.ExecReply {
 	h.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	reply, err := h.client.Forward(ctx, envelope, task)
+	reply, err := h.client.Forward(ctx, envelope, task, nil)
 	if err != nil {
 		h.t.Fatalf("Forward() = %v", err)
 	}
@@ -387,7 +387,7 @@ func TestClosedConnectionStopsTheProgram(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	lost := make(chan error, 1)
 	go func() {
-		_, err := h.client.Forward(ctx, envelope, agentv1.TaskExecRun)
+		_, err := h.client.Forward(ctx, envelope, agentv1.TaskExecRun, nil)
 		lost <- err
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -475,14 +475,14 @@ func TestForwardErrors(t *testing.T) {
 	envelope := seal(t, controllerKey, agentv1.KindCommand, command(agentv1.TaskExecutorProbe, `{}`))
 	h := newHost(t)
 	missing := forward.Client{Path: filepath.Join(h.dir, "none")}
-	if _, err := missing.Forward(context.Background(), envelope, agentv1.TaskExecutorProbe); !errors.Is(err, forward.ErrMissing) {
+	if _, err := missing.Forward(context.Background(), envelope, agentv1.TaskExecutorProbe, nil); !errors.Is(err, forward.ErrMissing) {
 		t.Fatalf("no socket: %v", err)
 	}
 	if os.Getuid() != 0 {
 		if err := os.Chmod(h.client.Path, 0); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.client.Forward(context.Background(), envelope, agentv1.TaskExecutorProbe); !errors.Is(err, forward.ErrDenied) {
+		if _, err := h.client.Forward(context.Background(), envelope, agentv1.TaskExecutorProbe, nil); !errors.Is(err, forward.ErrDenied) {
 			t.Fatalf("socket closed to this user: %v", err)
 		}
 	}
@@ -498,7 +498,7 @@ func TestForwardErrors(t *testing.T) {
 		}
 	}()
 	client := forward.Client{Path: filepath.Join(h.dir, "q")}
-	if _, err := client.Forward(context.Background(), envelope, agentv1.TaskExecutorProbe); !errors.Is(err, forward.ErrReplyLost) {
+	if _, err := client.Forward(context.Background(), envelope, agentv1.TaskExecutorProbe, nil); !errors.Is(err, forward.ErrReplyLost) {
 		t.Fatalf("closed without a reply: %v", err)
 	}
 }

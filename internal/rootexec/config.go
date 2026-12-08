@@ -61,7 +61,7 @@ func inScope(entries []scopeEntry, itemType, key string) bool {
 // configure runs a configuration task. The task succeeds when it ran: failed
 // and stopped items are in its output. A stop of the service, or a caller that
 // went away, stops the work.
-func (s *Service) configure(conn *net.UnixConn, task request, input configv1.TaskInput, scope []scopeEntry, reply *agentv1.ExecReply) {
+func (s *Service) configure(conn *net.UnixConn, task request, input configv1.TaskInput, secrets map[configv1.SecretRef][]byte, scope []scopeEntry, reply *agentv1.ExecReply) {
 	ctx, cancel := context.WithTimeout(context.Background(), task.timeout)
 	defer cancel()
 	every := s.keepAlive
@@ -110,7 +110,7 @@ func (s *Service) configure(conn *net.UnixConn, task request, input configv1.Tas
 		}
 	}
 	output := providers.Run(ctx, s.types, providers.Request{
-		Apply: task.task == agentv1.TaskConfigApply, Input: input,
+		Apply: task.task == agentv1.TaskConfigApply, Input: input, Secrets: secrets,
 		Allowed: func(itemType, key string) bool { return inScope(scope, itemType, key) },
 	})
 	close(done)

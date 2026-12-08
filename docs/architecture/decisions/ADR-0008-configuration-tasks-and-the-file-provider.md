@@ -77,6 +77,8 @@ fingerprint key.
 
 ### D6. Secret content before the agent can fetch values
 
+*Superseded by ADR-0009: values can now be delivered.*
+
 Value delivery and the salted digest of machinarchy ADR-079 §3 come later
 (controller roadmap 50.2).
 
