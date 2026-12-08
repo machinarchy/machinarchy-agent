@@ -11,9 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Only pull requests are cancelled: a push to a release branch may be in the
-  # middle of publishing a release.
+  # Each push has its own group: in a shared one, GitHub replaces a waiting run
+  # with a newer one. Only superseded pull request runs are cancelled.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

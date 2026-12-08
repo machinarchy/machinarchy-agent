@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-08 — One CI concurrency group per push
+
+- **Changed:** `ci.yml` groups pull requests by number and pushes by run, as machinarchy does.
+- **Why:** a waiting run on `main` could be replaced, leaving that commit unchecked and without an image.
+- **Files:** `.github/workflows/ci.yml`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse, `git diff --check`: pass. `actionlint` and CI: not run.
+- **Limitations:** `release.yml` still serializes release jobs in one group, where a waiting job can be replaced.
+
 ## 2026-12-08 — Make the image pass its scan
 
 - **Changed:** the runtime stage runs `apt-get upgrade`; Trivy uses `ignore-unfixed`, by owner decision.
