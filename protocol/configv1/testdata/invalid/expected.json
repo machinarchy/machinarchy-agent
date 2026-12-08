@@ -833,5 +833,140 @@
         "code": "unsupported_item"
       }
     ]
+  },
+  "service-name-missing.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "required"
+      }
+    ]
+  },
+  "service-name-no-suffix.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-socket.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-template.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-option.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-path.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-glob.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-dotdot.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-newline.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-name-too-long.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-nothing-managed.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/state",
+        "code": "required"
+      }
+    ]
+  },
+  "service-state-unknown.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/state",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "service-enabled-string.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/enabled",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "service-enabled-null.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/enabled",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "service-unknown-field.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/masked",
+        "code": "unsupported_item"
+      }
+    ]
   }
 }

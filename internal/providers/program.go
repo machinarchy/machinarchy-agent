@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	// maxProgramOutput bounds what is kept of a package tool's output.
+	// maxProgramOutput bounds what is kept of a program's output.
 	maxProgramOutput = 1 << 20
 	// programWaitDelay bounds waiting for output held open by a process the
 	// program left behind.
@@ -30,10 +30,15 @@ var packageEnv = []string{
 // umaskLock guards the process's file mode mask while a program starts.
 var umaskLock sync.Mutex
 
-// runProgram runs a fixed program with a fixed environment and no input.
+// runProgram runs a package tool.
 func runProgram(ctx context.Context, path string, args ...string) (programResult, error) {
-	command := exec.CommandContext(ctx, path, args...) //nolint:gosec // G204: fixed path; the one variable argument is a validated package name
-	command.Env, command.Dir = packageEnv, "/"
+	return runProgramEnv(ctx, packageEnv, path, args...)
+}
+
+// runProgramEnv runs a fixed program with a fixed environment and no input.
+func runProgramEnv(ctx context.Context, env []string, path string, args ...string) (programResult, error) {
+	command := exec.CommandContext(ctx, path, args...) //nolint:gosec // G204: fixed path; variable arguments are validated names or units systemd reported, after "--"
+	command.Env, command.Dir = env, "/"
 	command.WaitDelay = programWaitDelay
 	output := &tail{max: maxProgramOutput}
 	command.Stdout, command.Stderr = output, output

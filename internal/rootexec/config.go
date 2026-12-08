@@ -26,8 +26,8 @@ const lockRetry = 20 * time.Millisecond
 type scopeEntry struct{ itemType, prefix string }
 
 // scopeOf returns the well-formed entries of task. The prefix is the rest of
-// the line: for package items one exact package name (ADR-0011 D6), otherwise
-// a path, absolute and clean, optionally ending in "/".
+// the line: for package and service items one exact name (ADR-0011 D6,
+// ADR-0012 D6), otherwise a path, absolute and clean, optionally ending in "/".
 func scopeOf(lines []string, task string) []scopeEntry {
 	var entries []scopeEntry
 	for _, line := range lines {
@@ -47,6 +47,9 @@ func scopeOf(lines []string, task string) []scopeEntry {
 func validScope(itemType, prefix string) bool {
 	if itemType == configv1.TypePackage {
 		return configv1.ValidPackageName(prefix)
+	}
+	if itemType == configv1.TypeService {
+		return configv1.ValidServiceName(prefix)
 	}
 	clean := path.Clean(prefix)
 	return path.IsAbs(prefix) && (prefix == clean || prefix == clean+"/")

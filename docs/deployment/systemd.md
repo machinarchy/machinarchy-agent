@@ -334,6 +334,18 @@ to them, so a package that needs `/home`, kernel modules or kernel tunables may
 fail. Refresh the repository metadata yourself, for example with the
 distribution's timer; the executor does not ask for it.
 
+A `service` line names one unit exactly, with no wildcard or prefix:
+
+```
+config.observe service nginx.service
+config.apply service nginx.service
+```
+
+**Allowing a unit to be started trusts what that unit runs, often as root.**
+The executor does not run `daemon-reload`: after changing the file of a running
+unit, reload systemd yourself. `enable` and `disable` reload it as `systemctl`
+does.
+
 - Check: a privileged `executor.probe` from the controller, then
   `journalctl -u 'machinarchy-executor@*'`.
 - Upgrade: any later installer run also upgrades the root executor. It does not
