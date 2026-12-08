@@ -36,7 +36,7 @@ tests=(TestProvidersTwice TestFileProviderAsRoot TestPackageProviderAsRoot)
 pattern="^($(IFS='|'; echo "${tests[*]}"))\$"
 if [[ "${images[*]}" == *rocky* ]]; then
 	mkdir "$work/rpm"
-	docker run --rm --platform "linux/$arch" -v "$work/rpm:/out" -v "$PWD/scripts:/scripts:ro" \
+	docker run --rm --platform "linux/$arch" -e OWNER="$(id -u):$(id -g)" -v "$work/rpm:/out" -v "$PWD/scripts:/scripts:ro" \
 		"$rocky" bash /scripts/build-rpm-fixtures.sh /out
 fi
 for image in "${images[@]}"; do

@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Builds the rpm test packages of the package provider and their repository
 # into the directory given. Runs inside a disposable Rocky Linux container with
-# network access (scripts/test-distributions.sh).
+# network access (scripts/test-distributions.sh). The container runs as root;
+# OWNER (uid:gid) gets the files, so the caller can remove them.
 set -euo pipefail
 out=${1:?usage: build-rpm-fixtures.sh DIRECTORY}
+if [[ -n "${OWNER:-}" ]]; then
+	# On exit, so that a failed build leaves nothing of root's either.
+	trap 'chown -R "$OWNER" "$out"' EXIT
+fi
 
 dnf -q -y install rpm-build createrepo_c >/dev/null
 specs=$(mktemp -d)

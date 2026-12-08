@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-08 — Distribution tests clean up their rpm packages in CI
+
+- **Changed:** the rpm fixture builder gives its files to the calling user (`OWNER`), also when the build fails.
+- **Why:** on a Linux runner the files belonged to root, so removing the work directory failed the job after every test had passed.
+- **Files:** `scripts/{build-rpm-fixtures,test-distributions}.sh`, `ChangeLogAI.md`.
+- **Checks run:** the failure reproduced and the fix confirmed in a Docker volume as uid 1001; `make distro-test` (amd64): pass. CI with this change: not run.
+
 ## 2026-12-08 — `package` item type (controller roadmap 53.1, ADR-0011)
 
 - **Added:** `configv1.TypePackage`, its spec, schema, `package` namespace and fixtures; the apt/dnf provider; exact-name scope lines; harness and as-root cases with local test packages. ADR-0011 accepted by the owner (D1–D8). The `item-type-unknown` fixture now uses `cron`.
