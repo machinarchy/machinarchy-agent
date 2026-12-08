@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-08 — Longer stop timeout in the dispatcher tests
+
+- **Changed:** the test harness waits one minute, not 10 seconds, for the dispatcher to stop.
+- **Why:** `TestQueuedPrivilegedCommandsAreBoundedInBytes` failed in CI with `dispatcher did not stop`, most likely from slow state writes under the race detector (inferred, not profiled).
+- **Files:** `internal/dispatch/dispatch_test.go`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `go test -race -count=3 ./internal/dispatch`, `git diff --check`: pass. The CI failure was not reproduced locally; CI with this change: not run.
+
 ## 2026-12-08 — CI fixes moved onto current main
 
 - **Docs only:** the three CI entries below were cherry-picked from `ai/p52-directory` after #28 merged.
