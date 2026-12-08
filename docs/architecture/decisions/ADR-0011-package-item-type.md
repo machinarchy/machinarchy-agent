@@ -1,6 +1,6 @@
 # ADR-0011: The `package` item type
 
-- Status: Proposed. Nothing here is implemented.
+- Status: Accepted 2026-12-08 (owner), with D1–D8 as proposed.
 - Date: 2026-12-08
 
 ## Context
@@ -16,7 +16,9 @@ a package runs its maintainer scripts as root, so a scope line trusts the
 host's configured repositories for that name. And a change interrupted half-way
 can leave the package database broken.
 
-## Decisions for the owner
+## Decisions the owner took
+
+The owner accepted each proposal; the alternatives were not taken.
 
 ### D1. Spec and target key
 
@@ -103,3 +105,17 @@ Scope lines now require an absolute path prefix, which a package name is not.
 - The controller gives configuration tasks its default time limit of 60
   seconds. A package install often needs more, so the controller side
   (machinarchy 53.2) must set a longer limit, within the protocol's one hour.
+
+## Implementation notes (added after acceptance; not part of D1–D8)
+
+- The plan (`config.observe`) runs the same availability check and simulation
+  as the apply, so it reports what an apply would refuse.
+- dnf has no machine-readable simulation: the counts of its transaction summary
+  decide, read in the `C` locale. Installing allows only `Install`, removal only
+  `Remove 1`.
+- apt matches an unknown name as a regular expression, so the name must head
+  the `apt-cache policy` answer exactly.
+- A lock is recognised by the tool's message and asked for again every second.
+- The fixed list of D5 is refused for `absent` before anything is read.
+- `NEEDRESTART_MODE=l` is set, so that an install does not restart other
+  services; restarting them stays with the host's administrator.

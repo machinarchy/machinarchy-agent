@@ -31,6 +31,14 @@ var harnessCases = map[string]func(dir string) []harnessCase{
 			{"path": path, "state": "absent"},
 		}}}
 	},
+	// The test needs packageRepository first.
+	configv1.TypePackage: func(string) []harnessCase {
+		return []harnessCase{{name: "install, remove, install", specs: []map[string]any{
+			{"name": "mnh-app"},
+			{"name": "mnh-app", "state": "absent"},
+			{"name": "mnh-app"},
+		}}}
+	},
 	configv1.TypeFile: func(dir string) []harnessCase {
 		path := filepath.Join(dir, "app.conf")
 		return []harnessCase{{name: "create, change, remove", specs: []map[string]any{
@@ -57,6 +65,7 @@ func TestProvidersTwice(t *testing.T) {
 			t.Errorf("item type %q has no harness cases", itemType)
 		}
 	}
+	packageRepository(t)
 	for itemType, cases := range harnessCases {
 		dir, err := os.MkdirTemp("/etc", "harness-")
 		if err != nil {

@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-08 — `package` item type (controller roadmap 53.1, ADR-0011)
+
+- **Added:** `configv1.TypePackage`, its spec, schema, `package` namespace and fixtures; the apt/dnf provider; exact-name scope lines; harness and as-root cases with local test packages. ADR-0011 accepted by the owner (D1–D8). The `item-type-unknown` fixture now uses `cron`.
+- **Why:** controller roadmap E2.
+- **Files:** `protocol/configv1`, `internal/{providers,rootexec,schemacheck}`, `scripts/{test-distributions,build-rpm-fixtures}.sh`, ADR-0011, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/{protocol,security}.md`, `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Limitations:** the rpm test packages are built with network access; dnf results depend on its English summary; not tried on a real systemd host under the executor unit's hardening; the controller's 60-second default for configuration tasks is not changed here. Not released.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make distro-test` on all five distributions (amd64), `make vuln`: pass. `make gosec`: fails, as it ignores `nolint` annotations; in the new code it flags only the annotated fixed-path program start and the dnf configuration read. arm64 distribution tests and CI: not run.
+
 ## 2026-12-08 — Proposed the `package` item type (ADR-0011)
 
 - **Docs only:** a proposal for the owner. No package support is implemented.

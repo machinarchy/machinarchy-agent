@@ -322,6 +322,18 @@ root only, with no symbolic link; owners and groups are looked up in
 under `/home`, `/root`, `/run/user`, `/tmp`, `/var/tmp`, `/proc`, `/sys` and
 the agent's and executor's own files are always refused.
 
+A `package` line names one package exactly, with no wildcard or prefix:
+
+```
+config.observe package nginx
+config.apply package nginx
+```
+
+**Installing a package runs its scripts as root.** The unit's hardening applies
+to them, so a package that needs `/home`, kernel modules or kernel tunables may
+fail. Refresh the repository metadata yourself, for example with the
+distribution's timer; the executor does not ask for it.
+
 - Check: a privileged `executor.probe` from the controller, then
   `journalctl -u 'machinarchy-executor@*'`.
 - Upgrade: any later installer run also upgrades the root executor. It does not

@@ -1,0 +1,12 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "web",
+      "type": "package",
+      "spec": {
+        "name": "nginx-"
+      }
+    }
+  ]
+}

@@ -16,11 +16,15 @@ var fileSchema []byte
 //go:embed schema/directory.schema.json
 var directorySchema []byte
 
+//go:embed schema/package.schema.json
+var packageSchema []byte
+
 // Identifiers of the schemas; the document schema refers to the item schemas.
 const (
 	DocumentSchemaID  = "https://machinarchy.io/schemas/config/v1/config-v1.schema.json"
 	FileSchemaID      = "https://machinarchy.io/schemas/config/v1/file.schema.json"
 	DirectorySchemaID = "https://machinarchy.io/schemas/config/v1/directory.schema.json"
+	PackageSchemaID   = "https://machinarchy.io/schemas/config/v1/package.schema.json"
 )
 
 // DocumentSchema returns the schema of a document.
@@ -31,3 +35,6 @@ func FileSchema() []byte { return append([]byte(nil), fileSchema...) }
 
 // DirectorySchema returns the schema of a directory item spec.
 func DirectorySchema() []byte { return append([]byte(nil), directorySchema...) }
+
+// PackageSchema returns the schema of a package item spec.
+func PackageSchema() []byte { return append([]byte(nil), packageSchema...) }

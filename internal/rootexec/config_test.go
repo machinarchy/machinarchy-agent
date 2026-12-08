@@ -155,7 +155,8 @@ func TestConfigTaskRefusals(t *testing.T) {
 
 func TestInScope(t *testing.T) {
 	lines := []string{"config.apply file /etc/myapp/", "config.apply file /etc/motd", "config.apply file /srv/with space/",
-		"config.observe file /", "config.apply package /etc/"}
+		"config.observe file /", "config.apply package /etc/",
+		"config.apply package nginx", "config.apply package web*", "config.apply package lib/", "config.apply file nginx"}
 	apply := scopeOf(lines, agentv1.TaskConfigApply)
 	for key, want := range map[string]bool{
 		"/etc/myapp/a": true, "/etc/myapp/a/b": true, "/etc/motd": true, "/srv/with space/x": true,
@@ -164,6 +165,15 @@ func TestInScope(t *testing.T) {
 		if got := inScope(apply, "file", key); got != want {
 			t.Errorf("inScope(%q) = %v", key, got)
 		}
+	}
+	// A package line names exactly one package.
+	for key, want := range map[string]bool{"nginx": true, "nginx-full": false, "web": false, "lib": false, "/etc/x": false} {
+		if got := inScope(apply, "package", key); got != want {
+			t.Errorf("inScope(package %q) = %v", key, got)
+		}
+	}
+	if inScope(apply, "file", "nginx") || len(apply) != 4 {
+		t.Errorf("a line that is no path was kept: %+v", apply)
 	}
 	if !inScope(scopeOf(lines, agentv1.TaskConfigObserve), "file", "/anything") {
 		t.Error("/ covers every key")

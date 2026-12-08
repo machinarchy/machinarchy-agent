@@ -734,5 +734,104 @@
         "code": "required"
       }
     ]
+  },
+  "package-name-arch.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-name-glob.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-name-missing.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "required"
+      }
+    ]
+  },
+  "package-name-newline.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-name-option.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-name-path.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-name-remove-suffix.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-name-too-long.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-name-version.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-state-latest.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/state",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "package-version.json": {
+    "errors": [
+      {
+        "itemId": "web",
+        "field": "/items/0/spec/version",
+        "code": "unsupported_item"
+      }
+    ]
   }
 }

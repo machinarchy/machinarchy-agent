@@ -7,6 +7,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- The `package` item type (ADR-0011): install or remove one named package with
+  apt or dnf, without upgrading or removing others. Allow it per host and
+  package, for example `config.apply package nginx`. Installing runs the
+  package's scripts as root. Needs a controller that supports it.
 - Published container images carry an SBOM and build provenance, are scanned
   for CRITICAL and HIGH findings that have a fix, and are signed with Cosign. They are published
   only after CI passes.
