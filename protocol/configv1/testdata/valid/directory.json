@@ -1,0 +1,31 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "app",
+      "type": "directory",
+      "spec": {
+        "path": "/srv/app"
+      }
+    },
+    {
+      "id": "logs",
+      "type": "directory",
+      "spec": {
+        "path": "/srv/app/logs",
+        "state": "present",
+        "owner": "app",
+        "group": "adm",
+        "mode": "0750"
+      }
+    },
+    {
+      "id": "old",
+      "type": "directory",
+      "spec": {
+        "path": "/srv/old",
+        "state": "absent"
+      }
+    }
+  ]
+}

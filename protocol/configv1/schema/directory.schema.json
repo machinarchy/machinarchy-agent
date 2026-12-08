@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machinarchy.io/schemas/config/v1/directory.schema.json",
+  "title": "Machinarchy directory item spec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path"],
+  "properties": {
+    "path": {
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^/[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "not": { "pattern": "//|/$|/\\.\\.?(/|$)" }
+    },
+    "state": { "enum": ["present", "absent"] },
+    "owner": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,31}$" },
+    "group": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,31}$" },
+    "mode": { "type": "string", "pattern": "^0[0-7]{3}$" }
+  },
+  "if": { "properties": { "state": { "const": "absent" } }, "required": ["state"] },
+  "then": { "properties": { "owner": false, "group": false, "mode": false } }
+}

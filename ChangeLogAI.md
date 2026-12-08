@@ -1,5 +1,27 @@
 # AI Change Log
 
+## 2026-12-08 — `directory` item type (controller roadmap 52.2, ADR-0010)
+
+- **Added:** `configv1.TypeDirectory`, its spec, JSON Schema and fixtures; the `directory` provider with harness cases. ADR-0010 accepted by the owner (D1–D5).
+- **Why:** machinarchy vision E1.
+- **Files:** `protocol/configv1`, `internal/{providers,schemacheck}`, ADR-0010, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/{protocol,security}.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `golangci-lint` for linux on `internal/providers`, 30 s of `FuzzDecodeDocument`, `providers` tests in a Linux container as root and as `nobody`, `make distro-test` with the local `debian:bookworm-slim` and `ubuntu:24.04` images (amd64): pass. Debian 13, Ubuntu 26.04, Rocky 9, arm64, the pinned digests and CI: not run.
+- **Not done:** the controller side (52.3); a release; an independent review; a real systemd host.
+
+## 2026-12-08 — ADR-0010 proposed: the `directory` type (controller roadmap 52.2)
+
+- **Docs only:** proposed, not accepted; nothing implemented.
+- **Files:** ADR-0010, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`.
+
+## 2026-12-08 — Provider harness on the supported distributions (controller roadmap 52.2, first part)
+
+- **Added:** `TestProvidersTwice` applies every item type twice and fails for a type without cases; `scripts/test-distributions.sh` runs it and the root `file` test offline on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; CI job `distributions` (amd64, arm64), required before a release. `make distro-test` replaces `make container-test`.
+- **Why:** machinarchy vision E1 and ADR-067.
+- **Files:** `internal/providers/{harness_test.go,container_test.go}`, `scripts/test-distributions.sh`, `Makefile`, `.github/{workflows/ci.yml,WORKFLOWS.md}`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `shellcheck`, `golangci-lint` for linux on `internal/providers`: pass; `make distro-test` with the local `debian:bookworm-slim` and `ubuntu:24.04` images, amd64: pass. Debian 13, Ubuntu 26.04, Rocky 9, arm64 and the pinned digests: not run.
+- **Not done:** the `directory` type; a CI run.
+
 ## 2026-12-08 — ADR-0009 accepted (controller roadmap 50.2)
 
 - **Docs only:** the owner accepted D1–D6.

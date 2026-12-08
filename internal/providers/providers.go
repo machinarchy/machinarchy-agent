@@ -51,7 +51,10 @@ type Types map[string]Type
 
 // NewTypes returns the types as they work on a real host.
 func NewTypes() Types {
-	return Types{configv1.TypeFile: FileType(FileOptions{})}
+	return Types{
+		configv1.TypeFile:      FileType(FileOptions{}),
+		configv1.TypeDirectory: DirectoryType(FileOptions{}),
+	}
 }
 
 // Failure is a classed item error. Message must never hold content or secrets.

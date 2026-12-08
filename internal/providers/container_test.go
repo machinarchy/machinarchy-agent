@@ -18,10 +18,10 @@ import (
 
 // The provider with its production rules, as root, writing under /etc. It
 // changes the host, so it runs only in a disposable container:
-// make container-test.
+// make distro-test.
 func TestFileProviderAsRoot(t *testing.T) {
 	if os.Getenv("MACHINARCHY_AGENT_CONTAINER_TEST") != "1" {
-		t.Skip("set by make container-test")
+		t.Skip("set by make distro-test")
 	}
 	if os.Geteuid() != 0 {
 		t.Fatal("needs root")

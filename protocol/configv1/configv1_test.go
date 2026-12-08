@@ -202,6 +202,10 @@ func TestTargetKey(t *testing.T) {
 	if _, _, err := TargetKey(item); err == nil {
 		t.Error("second spelling of a path accepted")
 	}
+	directory := Item{ID: "motd-dir", Type: TypeDirectory, Spec: json.RawMessage(`{"path":"/etc/motd"}`)}
+	if got, same, err := TargetKey(directory); err != nil || got != namespace || same != key {
+		t.Fatalf("a directory does not conflict with a file: %q %q %v", got, same, err)
+	}
 	item.Type = "package"
 	if _, _, err := TargetKey(item); err == nil {
 		t.Error("unknown type accepted")

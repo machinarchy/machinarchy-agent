@@ -104,10 +104,39 @@ jobs:
       - name: Fuzz the protocol decoders (short)
         run: make fuzz FUZZTIME=20s
 
+  distributions:
+    name: Providers on the supported distributions (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            protocol/go.mod
+
+      - name: Apply each provider twice on each distribution
+        run: make distro-test
+
   orchestrate-release:
     name: Evaluate and create semantic release
     if: ${{ github.event_name == 'push' && contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref) }}
-    needs: [verify, security]
+    needs: [verify, security, distributions]
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read

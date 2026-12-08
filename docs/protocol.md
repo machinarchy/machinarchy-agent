@@ -372,6 +372,20 @@ value. A field name appears in a pointer only if it has the shape of a name.
 | `owner`, `group` | A name, `^[a-z_][a-z0-9_-]{0,31}$`; default `root`. No numeric IDs |
 | `mode` | A string, `^0[0-7]{3}$`; default `"0644"`, or `"0600"` with `contentFrom`, which also refuses a world-readable mode |
 
+`directory` spec (ADR-0010):
+
+| Field | Rule |
+|---|---|
+| `path` | As for `file`, and in the same namespace: a `file` and a `directory` item with one path conflict |
+| `state` | `present` (default) or `absent`. `absent` allows no other field but `path`, and removes an empty directory only |
+| `owner`, `group` | As for `file` |
+| `mode` | A string, `^0[0-7]{3}$`; default `"0755"` |
+
+Nothing is recursive and missing parents are never created. A path that is not a
+directory fails with `precondition_failed`, as does removing a directory with
+content. System directories and directories holding protected paths are refused
+with `not_allowed`. Executors without the type answer `unsupported_item`.
+
 Defaults are applied by the executor and not stored in the document.
 
 `schema/*.json` are JSON Schemas (draft 2020-12) of the same shape. They cannot
