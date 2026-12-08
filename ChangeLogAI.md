@@ -1,5 +1,14 @@
 # AI Change Log
 
+## 2026-12-09 — `service` item type (controller roadmap 54.1, ADR-0012)
+
+- **Added:** `configv1.TypeService`, its spec, schema, `service` namespace and fixtures; the `systemctl` provider; exact-name scope lines; harness and as-root cases. ADR-0012 accepted by the owner (D1–D8). The distribution tests now boot systemd as PID 1 in `--privileged` containers, from images that get systemd installed first.
+- **Why:** controller roadmap E3.
+- **Files:** `protocol/configv1`, `internal/{providers,rootexec,schemacheck}`, `scripts/test-distributions.sh`, ADR-0012, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/{protocol,security}.md`, `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Departure from the ADR (owner to confirm):** `enable`/`disable` reload systemd; with `--no-reload`, Debian 13 reported the unit as needing a reload and the item failed.
+- **Limitations:** only direct unit relations are checked; not tried under the executor unit's hardening or on a real host; the controller's 60-second default is not changed here. Not pushed or released.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make distro-test` on all five distributions (amd64), `make vuln`, `make fuzz FUZZTIME=20s`: pass. `make gosec`: reports findings, in the new path only the annotated program start. arm64 distribution tests and CI: not run.
+
 ## 2026-12-09 — Proposed the `service` item type (ADR-0012)
 
 - **Docs only:** a proposal for the owner (controller roadmap 54.1). No service item support is implemented.

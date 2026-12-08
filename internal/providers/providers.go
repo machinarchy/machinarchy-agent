@@ -1,7 +1,7 @@
 // Package providers runs configuration items on this host (ADR-0008): one
 // provider per item type, behind the same checks. Only the root executor
-// service uses it. Nothing here runs a shell, and only package items run another
-// program (ADR-0011).
+// service uses it. Nothing here runs a shell, and only package and service items
+// run another program (ADR-0011, ADR-0012).
 package providers
 
 import (
@@ -56,6 +56,7 @@ func NewTypes() Types {
 		configv1.TypeFile:      FileType(FileOptions{}),
 		configv1.TypeDirectory: DirectoryType(FileOptions{}),
 		configv1.TypePackage:   PackageType(PackageOptions{}),
+		configv1.TypeService:   ServiceType(ServiceOptions{}),
 	}
 }
 

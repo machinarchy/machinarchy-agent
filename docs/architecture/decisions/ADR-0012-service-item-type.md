@@ -1,6 +1,7 @@
 # ADR-0012: The `service` item type
 
-- Status: Proposed. Waits for the owner.
+- Status: Accepted 2026-12-09 (owner), with D1–D8 as proposed. One point of D3
+  could not be built as written: see the implementation notes.
 - Date: 2026-12-09
 
 ## Context
@@ -17,7 +18,9 @@ unit can cut off the way back to the host.
 The resident agent's `service.status` and `service.control` (ADR-0003) keep
 their own allow list and are not changed by this ADR.
 
-## Decisions for the owner
+## Decisions the owner took
+
+The owner accepted each proposal; the alternatives were not taken.
 
 ### D1. Spec and target key
 
@@ -100,3 +103,18 @@ their own allow list and are not changed by this ADR.
   they do not have today.
 - The controller's default time limit for configuration tasks is 60 seconds.
   A slow unit may need more (machinarchy 54.2).
+
+## Implementation notes (added after acceptance; not part of D1–D8)
+
+- **Departure from D3, waiting for the owner:** `enable` and `disable` reload
+  systemd, as `systemctl` does by default. With `--no-reload`, systemd 257
+  (Debian 13) then reports the unit as changed on disk, so the item failed its
+  own verification. The provider never runs `daemon-reload` itself. The reload
+  also makes systemd read other unit files that changed.
+- D3's reload check applies to units systemd has loaded; an unloaded unit is
+  read afresh from disk.
+- D4 also counts `PropagatesStopTo=`. Only direct relations are checked: a
+  dependency that a start pulls in may itself conflict with an active unit.
+- D5's Machinarchy units are those named `machinarchy-*`.
+- A hand-made symlink alias makes systemd report its target as `indirect`, so
+  `enabled` cannot be managed for that unit.

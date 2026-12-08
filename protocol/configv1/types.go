@@ -13,12 +13,20 @@ const (
 	TypeDirectory = "directory"
 	// TypePackage manages whether one package is installed.
 	TypePackage = "package"
+	// TypeService manages whether one systemd service runs and is enabled.
+	TypeService = "service"
 )
 
 // Values of the state of a spec. An omitted state means StatePresent.
 const (
 	StatePresent = "present"
 	StateAbsent  = "absent"
+)
+
+// Values of the state of a service spec. An omitted state is not managed.
+const (
+	StateRunning = "running"
+	StateStopped = "stopped"
 )
 
 // Defaults of an omitted file or directory spec field. They are applied by the executor and
@@ -37,6 +45,9 @@ const NamespacePath = "path"
 
 // NamespacePackage is the target-key namespace of package names.
 const NamespacePackage = "package"
+
+// NamespaceService is the target-key namespace of service unit names.
+const NamespaceService = "service"
 
 // Bounds of a document and its fields.
 const (
@@ -95,6 +106,13 @@ type DirectorySpec struct {
 type PackageSpec struct {
 	Name  string  `json:"name"`
 	State *string `json:"state,omitempty"`
+}
+
+// ServiceSpec is the spec of a service item. A nil field is not managed.
+type ServiceSpec struct {
+	Name    string  `json:"name"`
+	State   *string `json:"state,omitempty"`
+	Enabled *bool   `json:"enabled,omitempty"`
 }
 
 // ContentFrom takes a whole field from elsewhere instead of holding a value.

@@ -13,6 +13,8 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
 
+const harnessUnit = "mnh-harness.service"
+
 // harnessCase is one target of an item type, run through the provider as a
 // real host has it. Specs are applied in order.
 type harnessCase struct {
@@ -37,6 +39,13 @@ var harnessCases = map[string]func(dir string) []harnessCase{
 			{"name": "mnh-app"},
 			{"name": "mnh-app", "state": "absent"},
 			{"name": "mnh-app"},
+		}}}
+	},
+	// The test needs harnessUnit first.
+	configv1.TypeService: func(string) []harnessCase {
+		up := map[string]any{"name": harnessUnit, "state": "running", "enabled": true}
+		return []harnessCase{{name: "start, stop, start", specs: []map[string]any{
+			up, {"name": harnessUnit, "state": "stopped", "enabled": false}, up,
 		}}}
 	},
 	configv1.TypeFile: func(dir string) []harnessCase {
@@ -66,6 +75,7 @@ func TestProvidersTwice(t *testing.T) {
 		}
 	}
 	packageRepository(t)
+	writeUnits(t, map[string]string{harnessUnit: sleeper + install})
 	for itemType, cases := range harnessCases {
 		dir, err := os.MkdirTemp("/etc", "harness-")
 		if err != nil {

@@ -7,6 +7,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- The `service` item type (ADR-0012): start or stop one systemd service and
+  enable or disable it, without stopping other units. Allow it per host and
+  unit, for example `config.apply service nginx.service`. Allowing it trusts
+  what the unit runs. Needs a controller that supports it.
 - The `package` item type (ADR-0011): install or remove one named package with
   apt or dnf, without upgrading or removing others. Allow it per host and
   package, for example `config.apply package nginx`. Installing runs the

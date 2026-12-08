@@ -1,0 +1,30 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "web",
+      "type": "service",
+      "spec": {
+        "name": "nginx.service",
+        "state": "running",
+        "enabled": true
+      }
+    },
+    {
+      "id": "tty",
+      "type": "service",
+      "spec": {
+        "name": "getty@tty1.service",
+        "state": "stopped"
+      }
+    },
+    {
+      "id": "old",
+      "type": "service",
+      "spec": {
+        "name": "old_app.service",
+        "enabled": false
+      }
+    }
+  ]
+}

@@ -2,8 +2,11 @@
 # Runs the provider tests as root in a disposable, offline container of each
 # supported distribution (machinarchy ADR-067). Needs Docker.
 #
-# The test binary is built on this machine, statically like a release, so the
-# images need nothing installed. The rpm test packages are built first, in one
+# Service items need systemd as PID 1, so each image first gets systemd
+# installed (with network access) and then runs it in a --privileged container.
+# Run this only on a machine whose Docker you can give that to.
+#
+# The test binary is built on this machine, statically like a release. The rpm test packages are built first, in one
 # container that has network access; the tests themselves have none. GOARCH picks the architecture (default: the
 # host's); DISTRO_IMAGES replaces the image list.
 set -euo pipefail
@@ -27,12 +30,17 @@ cd "$(dirname "$0")/.."
 go=${GO:-go}
 arch=${GOARCH:-$("$go" env GOHOSTARCH)}
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+container=
+cleanup() {
+	[[ -z "$container" ]] || docker rm -f "$container" >/dev/null
+	rm -rf "$work"
+}
+trap cleanup EXIT
 chmod 0755 "$work"
 
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" "$go" test -c -o "$work/providers.test" ./internal/providers
 
-tests=(TestProvidersTwice TestFileProviderAsRoot TestPackageProviderAsRoot)
+tests=(TestProvidersTwice TestFileProviderAsRoot TestPackageProviderAsRoot TestServiceProviderAsRoot)
 pattern="^($(IFS='|'; echo "${tests[*]}"))\$"
 if [[ "${images[*]}" == *rocky* ]]; then
 	mkdir "$work/rpm"
@@ -41,10 +49,28 @@ if [[ "${images[*]}" == *rocky* ]]; then
 fi
 for image in "${images[@]}"; do
 	echo "== ${image%@*} linux/$arch"
-	docker run --rm --network none --platform "linux/$arch" -v "$work:/harness:ro" \
-		-e MACHINARCHY_AGENT_CONTAINER_TEST=1 \
-		-e MACHINARCHY_AGENT_RPM_REPO=/harness/rpm "$image" \
+	# The same base, plus systemd where the image has none.
+	booted="machinarchy-agent-distro-test:$(printf '%s' "$image-$arch" | cksum | cut -d' ' -f1)"
+	docker build -q --platform "linux/$arch" -t "$booted" --build-arg BASE="$image" - >/dev/null <<-'DOCKERFILE'
+		ARG BASE
+		FROM ${BASE}
+		RUN if command -v apt-get >/dev/null; then \
+		      apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd; \
+		    else dnf install -y -q systemd; fi
+	DOCKERFILE
+	container=$(docker run -d --privileged --network none --platform "linux/$arch" \
+		--tmpfs /run --tmpfs /run/lock -v "$work:/harness:ro" "$booted" /usr/lib/systemd/systemd)
+	state=
+	for _ in $(seq 60); do
+		state=$(docker exec "$container" systemctl is-system-running 2>/dev/null || true)
+		[[ "$state" == running || "$state" == degraded ]] && break
+		sleep 1
+	done
+	[[ "$state" == running || "$state" == degraded ]] || { echo "systemd did not start on $image: $state" >&2; exit 1; }
+	docker exec -e MACHINARCHY_AGENT_CONTAINER_TEST=1 -e MACHINARCHY_AGENT_RPM_REPO=/harness/rpm "$container" \
 		/harness/providers.test -test.count=1 -test.v -test.run "$pattern" | tee "$work/output"
+	docker rm -f "$container" >/dev/null
+	container=
 	# A skipped or renamed test must not count as a pass.
 	for name in "${tests[@]}"; do
 		grep -q -- "^--- PASS: $name " "$work/output" || { echo "$name did not pass on $image" >&2; exit 1; }

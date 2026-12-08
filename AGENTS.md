@@ -22,11 +22,12 @@ only `exec.run` (argv to `execve`, no shell added) and `system.facts`. The
 resident agent must refuse `exec.run`. The **root executor service**
 (ADR-0007) offers only `system.facts`, `executor.probe`, `executor.upgrade`,
 attached `exec.run` (from ephemeral mode) and `config.observe` / `config.apply`
-with the `file`, `directory` and `package` item types (ADR-0008, ADR-0010,
-ADR-0011), each only when in the host's allow list. The resident agent runs none of these as root itself and never forwards
+with the `file`, `directory`, `package` and `service` item types (ADR-0008,
+ADR-0010, ADR-0011, ADR-0012), each only when in the host's allow list. The resident agent runs none of these as root itself and never forwards
 `exec.run`. Shell, script or any other command
 execution, package management beyond installing and removing one named package,
-file management beyond those two types, users, firewall, network or Kubernetes
+file management beyond those two types, service control beyond what ADR-0012
+allows, users, firewall, network or Kubernetes
 features need an explicit product decision recorded as an ADR.
 
 ## Package layout

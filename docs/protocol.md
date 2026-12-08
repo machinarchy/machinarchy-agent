@@ -402,6 +402,24 @@ task's deadline. A change that has started is not stopped by a cancellation or
 the deadline, so a task can outlast its timeout. Give tasks that install enough
 time. Executors without the type answer `unsupported_item`.
 
+`service` spec (ADR-0012):
+
+| Field | Rule |
+|---|---|
+| `name` | Required. An exact `.service` unit name, at most 255 bytes, not a template. The target key, in namespace `service` |
+| `state` | `running` or `stopped` |
+| `enabled` | `true` or `false` |
+
+At least one of `state` and `enabled` is required; the other is not managed.
+`precondition_failed` means that the unit does not exist, is masked or an alias,
+needs a `daemon-reload`, cannot be enabled or disabled, that the change would
+stop another active unit, or that systemd reported a failure. Stopping or
+disabling SSH, D-Bus, NetworkManager, `systemd-*` or `machinarchy-*` units is
+`not_allowed`. A unit that ends right after starting fails verification. A
+change that has started is not stopped by a cancellation or the deadline, so a
+task can outlast its timeout. Executors without the type answer
+`unsupported_item`.
+
 Defaults are applied by the executor and not stored in the document.
 
 `schema/*.json` are JSON Schemas (draft 2020-12) of the same shape. They cannot
@@ -428,8 +446,8 @@ controller's item provider contract.
 
 A task that ran **succeeds** whatever its items report, also when its timeout
 or a stop left items `failed` or `not_run`: the caller reads the items. If the
-connection or session ends, the work stops, except a package change already
-started, and the outcome of the task is
+connection or session ends, the work stops, except a package or service
+change already started, and the outcome of the task is
 unknown. An agent whose output limit is below the result reports
 `output_too_large` even though items may have changed; keep the default
 64 KiB.

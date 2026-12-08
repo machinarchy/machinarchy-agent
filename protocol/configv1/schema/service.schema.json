@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machinarchy.io/schemas/config/v1/service.schema.json",
+  "title": "Machinarchy service item spec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "anyOf": [{ "required": ["state"] }, { "required": ["enabled"] }],
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_@.-]*\\.service$",
+      "not": { "pattern": "\\.\\.|@\\.service$|\\n" }
+    },
+    "state": { "enum": ["running", "stopped"] },
+    "enabled": { "type": "boolean" }
+  }
+}
