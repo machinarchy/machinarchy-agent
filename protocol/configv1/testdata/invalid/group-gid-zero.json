@@ -1,0 +1,13 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "a",
+      "type": "group",
+      "spec": {
+        "name": "web",
+        "gid": 0
+      }
+    }
+  ]
+}

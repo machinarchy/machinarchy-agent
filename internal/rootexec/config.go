@@ -26,8 +26,8 @@ const lockRetry = 20 * time.Millisecond
 type scopeEntry struct{ itemType, prefix string }
 
 // scopeOf returns the well-formed entries of task. The prefix is the rest of
-// the line: for package and service items one exact name (ADR-0011 D6,
-// ADR-0012 D6), otherwise a path, absolute and clean, optionally ending in "/".
+// the line: for package, service, user and group items one exact name
+// (ADR-0011 D6, ADR-0012 D6, ADR-0013 D8), otherwise a path, absolute and clean, optionally ending in "/".
 func scopeOf(lines []string, task string) []scopeEntry {
 	var entries []scopeEntry
 	for _, line := range lines {
@@ -51,6 +51,9 @@ func validScope(itemType, prefix string) bool {
 	if itemType == configv1.TypeService {
 		return configv1.ValidServiceName(prefix)
 	}
+	if itemType == configv1.TypeUser || itemType == configv1.TypeGroup {
+		return configv1.ValidAccountName(prefix)
+	}
 	clean := path.Clean(prefix)
 	return path.IsAbs(prefix) && (prefix == clean || prefix == clean+"/")
 }
@@ -72,7 +75,7 @@ func inScope(entries []scopeEntry, itemType, key string) bool {
 // configure runs a configuration task. The task succeeds when it ran: failed
 // and stopped items are in its output. A stop of the service, or a caller that
 // went away, stops the work.
-func (s *Service) configure(conn *net.UnixConn, task request, input configv1.TaskInput, secrets map[configv1.SecretRef][]byte, scope []scopeEntry, reply *agentv1.ExecReply) {
+func (s *Service) configure(conn *net.UnixConn, task request, input configv1.TaskInput, secrets map[configv1.SecretRef][]byte, scope, grants []scopeEntry, reply *agentv1.ExecReply) {
 	ctx, cancel := context.WithTimeout(context.Background(), task.timeout)
 	defer cancel()
 	every := s.keepAlive
@@ -123,6 +126,8 @@ func (s *Service) configure(conn *net.UnixConn, task request, input configv1.Tas
 	output := providers.Run(ctx, s.types, providers.Request{
 		Apply: task.task == agentv1.TaskConfigApply, Input: input, Secrets: secrets,
 		Allowed: func(itemType, key string) bool { return inScope(scope, itemType, key) },
+		// A plan is judged by what an apply may do.
+		Grantable: func(group string) bool { return inScope(grants, configv1.TypeGroup, group) },
 	})
 	close(done)
 	<-stopped

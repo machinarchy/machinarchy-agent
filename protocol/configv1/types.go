@@ -15,6 +15,10 @@ const (
 	TypePackage = "package"
 	// TypeService manages whether one systemd service runs and is enabled.
 	TypeService = "service"
+	// TypeUser manages one local user account.
+	TypeUser = "user"
+	// TypeGroup manages whether one local group exists.
+	TypeGroup = "group"
 )
 
 // Values of the state of a spec. An omitted state means StatePresent.
@@ -48,6 +52,12 @@ const NamespacePackage = "package"
 
 // NamespaceService is the target-key namespace of service unit names.
 const NamespaceService = "service"
+
+// NamespaceUser is the target-key namespace of user names.
+const NamespaceUser = "user"
+
+// NamespaceGroup is the target-key namespace of group names.
+const NamespaceGroup = "group"
 
 // Bounds of a document and its fields.
 const (
@@ -113,6 +123,28 @@ type ServiceSpec struct {
 	Name    string  `json:"name"`
 	State   *string `json:"state,omitempty"`
 	Enabled *bool   `json:"enabled,omitempty"`
+}
+
+// UserSpec is the spec of a user item. A nil field is not managed; an empty
+// Groups list means no supplementary group.
+type UserSpec struct {
+	Name    string    `json:"name"`
+	State   *string   `json:"state,omitempty"`
+	UID     *int64    `json:"uid,omitempty"`
+	System  *bool     `json:"system,omitempty"`
+	Group   *string   `json:"group,omitempty"`
+	Groups  *[]string `json:"groups,omitempty"`
+	Home    *string   `json:"home,omitempty"`
+	Shell   *string   `json:"shell,omitempty"`
+	Comment *string   `json:"comment,omitempty"`
+}
+
+// GroupSpec is the spec of a group item. A nil field is not managed.
+type GroupSpec struct {
+	Name   string  `json:"name"`
+	State  *string `json:"state,omitempty"`
+	GID    *int64  `json:"gid,omitempty"`
+	System *bool   `json:"system,omitempty"`
 }
 
 // ContentFrom takes a whole field from elsewhere instead of holding a value.

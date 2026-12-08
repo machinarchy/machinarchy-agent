@@ -420,6 +420,30 @@ change that has started is not stopped by a cancellation or the deadline, so a
 task can outlast its timeout. Executors without the type answer
 `unsupported_item`.
 
+`user` and `group` specs (ADR-0013):
+
+| Field | Types | Rule |
+|---|---|---|
+| `name` | both | Required, `[a-z_][a-z0-9_-]{0,31}`. The target key, in namespace `user` or `group` |
+| `state` | both | `present` (default) or `absent`; `absent` takes `name` only besides it |
+| `uid`, `gid` | `user`, `group` | 1 to 2147483647; set only at creation |
+| `system` | both | `true` or `false`; used only at creation |
+| `group` | `user` | The primary group; without it, creation makes one with the user's name |
+| `groups` | `user` | The exact supplementary groups, at most 32; `[]` removes all |
+| `home` | `user` | An absolute path, set only at creation; never created or removed |
+| `shell` | `user` | An absolute path listed in `/etc/shells`, or `nologin` or `false` |
+| `comment` | `user` | At most 256 bytes, no `:` or control characters |
+
+What is left out is not managed. Passwords are never read or set. Only accounts
+in `/etc/passwd` and `/etc/group` are managed. `precondition_failed` means that
+a named group does not exist, a uid, gid or home differs, the shell is not
+listed, the user has running processes, the group still has users, another
+account source holds the name, or the account tool refused. `not_allowed` covers
+UID 0, `nobody`, `machagent`, members of `machinarchy-exec`, the groups `root`,
+`shadow`, `disk`, `machagent` and `machinarchy-exec`, removal of an ID below
+1000, and a group the host scope does not grant. Executors without the types
+answer `unsupported_item`.
+
 Defaults are applied by the executor and not stored in the document.
 
 `schema/*.json` are JSON Schemas (draft 2020-12) of the same shape. They cannot

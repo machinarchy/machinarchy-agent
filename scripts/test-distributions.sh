@@ -40,7 +40,7 @@ chmod 0755 "$work"
 
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" "$go" test -c -o "$work/providers.test" ./internal/providers
 
-tests=(TestProvidersTwice TestFileProviderAsRoot TestPackageProviderAsRoot TestServiceProviderAsRoot)
+tests=(TestProvidersTwice TestFileProviderAsRoot TestPackageProviderAsRoot TestServiceProviderAsRoot TestAccountProvidersAsRoot)
 pattern="^($(IFS='|'; echo "${tests[*]}"))\$"
 if [[ "${images[*]}" == *rocky* ]]; then
 	mkdir "$work/rpm"

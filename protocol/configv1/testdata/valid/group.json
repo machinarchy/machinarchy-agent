@@ -1,0 +1,29 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "app",
+      "type": "group",
+      "spec": {
+        "name": "app",
+        "gid": 2000,
+        "system": true
+      }
+    },
+    {
+      "id": "web",
+      "type": "group",
+      "spec": {
+        "name": "web-data"
+      }
+    },
+    {
+      "id": "old",
+      "type": "group",
+      "spec": {
+        "name": "old",
+        "state": "absent"
+      }
+    }
+  ]
+}

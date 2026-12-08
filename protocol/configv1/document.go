@@ -126,7 +126,7 @@ func (d *Document) Validate() error {
 			seen[id] = true
 		}
 		switch item.Type {
-		case TypeFile, TypeDirectory, TypePackage, TypeService:
+		case TypeFile, TypeDirectory, TypePackage, TypeService, TypeUser, TypeGroup:
 		case "":
 			errs.add(id, pointer+"/type", CodeRequired)
 			continue
@@ -146,6 +146,10 @@ func (d *Document) Validate() error {
 			_, refused = parsePackageSpec(item.Spec)
 		case TypeService:
 			_, refused = parseServiceSpec(item.Spec)
+		case TypeUser:
+			_, refused = parseUserSpec(item.Spec)
+		case TypeGroup:
+			_, refused = parseGroupSpec(item.Spec)
 		default:
 			_, refused = parseFileSpec(item.Spec)
 		}
@@ -184,6 +188,18 @@ func TargetKey(item Item) (namespace, key string, err error) {
 			return "", "", err
 		}
 		return NamespaceService, spec.Name, nil
+	case TypeUser:
+		spec, err := ParseUserSpec(item.Spec)
+		if err != nil {
+			return "", "", err
+		}
+		return NamespaceUser, spec.Name, nil
+	case TypeGroup:
+		spec, err := ParseGroupSpec(item.Spec)
+		if err != nil {
+			return "", "", err
+		}
+		return NamespaceGroup, spec.Name, nil
 	default:
 		return "", "", Errors{{ItemID: shownID(item.ID), Field: "/type", Code: CodeUnsupportedItem}}
 	}

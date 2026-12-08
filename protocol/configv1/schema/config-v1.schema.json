@@ -26,7 +26,7 @@
           "pattern": "^[a-z0-9]([a-z0-9_.-]*[a-z0-9])?$",
           "not": { "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" }
         },
-        "type": { "enum": ["file", "directory", "package", "service"] },
+        "type": { "enum": ["file", "directory", "package", "service", "user", "group"] },
         "spec": { "type": "object" }
       },
       "allOf": [
@@ -45,6 +45,14 @@
         {
           "if": { "properties": { "type": { "const": "service" } }, "required": ["type"] },
           "then": { "properties": { "spec": { "$ref": "service.schema.json" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "user" } }, "required": ["type"] },
+          "then": { "properties": { "spec": { "$ref": "user.schema.json" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "group" } }, "required": ["type"] },
+          "then": { "properties": { "spec": { "$ref": "group.schema.json" } } }
         }
       ]
     }

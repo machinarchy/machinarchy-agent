@@ -1,7 +1,7 @@
 // Package providers runs configuration items on this host (ADR-0008): one
 // provider per item type, behind the same checks. Only the root executor
-// service uses it. Nothing here runs a shell, and only package and service items
-// run another program (ADR-0011, ADR-0012).
+// service uses it. Nothing here runs a shell, and only package, service, user
+// and group items run another program (ADR-0011, ADR-0012, ADR-0013).
 package providers
 
 import (
@@ -57,6 +57,8 @@ func NewTypes() Types {
 		configv1.TypeDirectory: DirectoryType(FileOptions{}),
 		configv1.TypePackage:   PackageType(PackageOptions{}),
 		configv1.TypeService:   ServiceType(ServiceOptions{}),
+		configv1.TypeUser:      UserType(AccountOptions{}),
+		configv1.TypeGroup:     GroupType(AccountOptions{}),
 	}
 }
 
@@ -78,6 +80,9 @@ type Request struct {
 	Input configv1.TaskInput
 	// Allowed is the host scope: whether this task may act on the target.
 	Allowed func(itemType, key string) bool
+	// Grantable is whether the host allows a user item to give or take a
+	// group (ADR-0013 D8). Nil allows none.
+	Grantable func(group string) bool
 	// Secrets are the values that matched the task (configv1.MatchSecrets).
 	Secrets map[configv1.SecretRef][]byte
 }
@@ -124,6 +129,9 @@ func runItem(ctx context.Context, types Types, request Request, item configv1.Ta
 	}
 	if request.Allowed == nil || !request.Allowed(item.Type, resource.Key()) {
 		return fail(failure(configv1.ClassNotAllowed, "the target is outside what this host allows"))
+	}
+	if member, ok := resource.(membershipUser); ok {
+		member.useGrants(request.Grantable)
 	}
 	if user, ok := resource.(secretUser); ok {
 		if ref, needed := user.SecretRef(); needed {

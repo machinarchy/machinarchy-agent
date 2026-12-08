@@ -7,6 +7,11 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- The `user` and `group` item types (ADR-0013): create, change and remove local
+  accounts, without passwords, SSH keys or home directories. Allow them per host
+  and name, for example `config.apply user app`; a group a user item gives or
+  takes needs its own `config.apply group` line. Needs a controller that
+  supports them.
 - The `service` item type (ADR-0012): start or stop one systemd service and
   enable or disable it, without stopping other units. Allow it per host and
   unit, for example `config.apply service nginx.service`. Allowing it trusts

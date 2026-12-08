@@ -13,7 +13,10 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
 
-const harnessUnit = "mnh-harness.service"
+const (
+	harnessUnit  = "mnh-harness.service"
+	harnessGroup = "mnh-extra"
+)
 
 // harnessCase is one target of an item type, run through the provider as a
 // real host has it. Specs are applied in order.
@@ -48,6 +51,22 @@ var harnessCases = map[string]func(dir string) []harnessCase{
 			up, {"name": harnessUnit, "state": "stopped", "enabled": false}, up,
 		}}}
 	},
+	// The user case needs harnessGroup first; it removes what it makes.
+	configv1.TypeGroup: func(string) []harnessCase {
+		group := map[string]any{"name": "mnh-team"}
+		return []harnessCase{{name: "create, remove, create", specs: []map[string]any{
+			group, {"name": "mnh-team", "state": "absent"}, group,
+		}}}
+	},
+	configv1.TypeUser: func(string) []harnessCase {
+		user := map[string]any{"name": "mnh-user", "shell": "/bin/sh", "comment": "Harness"}
+		return []harnessCase{{name: "create, change, remove", specs: []map[string]any{
+			user,
+			{"name": "mnh-user", "groups": []string{harnessGroup}, "shell": "/usr/sbin/nologin", "comment": "Changed"},
+			{"name": "mnh-user", "groups": []string{}},
+			{"name": "mnh-user", "state": "absent"},
+		}}}
+	},
 	configv1.TypeFile: func(dir string) []harnessCase {
 		path := filepath.Join(dir, "app.conf")
 		return []harnessCase{{name: "create, change, remove", specs: []map[string]any{
@@ -76,6 +95,7 @@ func TestProvidersTwice(t *testing.T) {
 	}
 	packageRepository(t)
 	writeUnits(t, map[string]string{harnessUnit: sleeper + install})
+	command(t, groupadd, "--", harnessGroup)
 	for itemType, cases := range harnessCases {
 		dir, err := os.MkdirTemp("/etc", "harness-")
 		if err != nil {
@@ -105,6 +125,7 @@ func applyTwice(t *testing.T, types Types, itemType string, step int, spec map[s
 		t.Helper()
 		result := Run(context.Background(), types, Request{
 			Apply: apply, Allowed: func(string, string) bool { return true },
+			Grantable: func(string) bool { return true },
 			Input: configv1.TaskInput{FingerprintKey: bytes.Repeat([]byte{1}, 32), Items: []configv1.TaskItem{
 				{ID: "a", Type: itemType, Spec: encoded, Fingerprint: fingerprint},
 			}},

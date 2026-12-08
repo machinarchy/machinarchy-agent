@@ -968,5 +968,249 @@
         "code": "unsupported_item"
       }
     ]
+  },
+  "group-uppercase.json": {
+    "errors": [
+      {
+        "itemId": "motd",
+        "field": "/items/0/spec/group",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-name-missing.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/name",
+        "code": "required"
+      }
+    ]
+  },
+  "user-name-upper.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-name-option.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-name-newline.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-name-too-long.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-state-unknown.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/state",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-uid-zero.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/uid",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-uid-string.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/uid",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "user-system-string.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/system",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "user-groups-string.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/groups",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "user-groups-element-type.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/groups/0",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "user-groups-name.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/groups/0",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-groups-twice.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/groups/1",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-groups-primary.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/groups/0",
+        "code": "invalid_value"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "user-home-relative.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/home",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-home-colon.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/home",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-shell-dotdot.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/shell",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-comment-colon.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/comment",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-comment-newline.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/comment",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "user-absent-with-groups.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/groups",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "user-password.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/password",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "group-name-missing.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/name",
+        "code": "required"
+      }
+    ]
+  },
+  "group-name-glob.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/name",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "group-gid-zero.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/gid",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "group-absent-with-gid.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/gid",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "group-members.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/spec/members",
+        "code": "unsupported_item"
+      }
+    ]
   }
 }
