@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-09 — Block releases on a cancelled check
+
+- **Changed:** the release job and `publish-image` do not run when a job they need ends as `cancelled`.
+- **Why:** `!failure()` alone lets a single cancelled check through.
+- **Files:** `.github/workflows/ci.yml`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse of `ci.yml`. **Not run:** actionlint, and no cancelled or release run on GitHub.
+
 ## 2026-12-09 — Skip CI checks on release merges
 
 - **Changed:** a push to `main`, `beta` or `alpha` whose commit is `chore(<branch>): release …` skips `verify`, `security` and `distributions` and goes straight to the release. `publish-image` and the image scan and sign jobs state their own status conditions so the skipped checks do not skip them.
