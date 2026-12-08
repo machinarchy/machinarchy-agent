@@ -3,7 +3,7 @@
   "items": [
     {
       "id": "motd",
-      "type": "package",
+      "type": "cron",
       "spec": {}
     }
   ]

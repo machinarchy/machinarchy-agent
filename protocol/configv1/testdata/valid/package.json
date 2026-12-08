@@ -1,0 +1,28 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "web",
+      "type": "package",
+      "spec": {
+        "name": "nginx"
+      }
+    },
+    {
+      "id": "cxx",
+      "type": "package",
+      "spec": {
+        "name": "g++",
+        "state": "present"
+      }
+    },
+    {
+      "id": "old",
+      "type": "package",
+      "spec": {
+        "name": "NetworkManager-wifi",
+        "state": "absent"
+      }
+    }
+  ]
+}

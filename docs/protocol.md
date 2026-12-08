@@ -386,6 +386,22 @@ directory fails with `precondition_failed`, as does removing a directory with
 content. System directories and directories holding protected paths are refused
 with `not_allowed`. Executors without the type answer `unsupported_item`.
 
+`package` spec (ADR-0011):
+
+| Field | Rule |
+|---|---|
+| `name` | Required. `^[A-Za-z0-9]([A-Za-z0-9+._-]*[A-Za-z0-9+._])?$`, at most 128 bytes. The target key, in namespace `package` |
+| `state` | `present` (default) or `absent` |
+
+Only whether the package is installed is managed, never its version: nothing is
+upgraded and repository metadata is not refreshed by request. `precondition_failed`
+means that no package of exactly this name is available, or that the change would
+remove, upgrade or downgrade another package. Removing an essential or protected
+package is `not_allowed`. A held package-manager lock is waited for until the
+task's deadline. A change that has started is not stopped by a cancellation or
+the deadline, so a task can outlast its timeout. Give tasks that install enough
+time. Executors without the type answer `unsupported_item`.
+
 Defaults are applied by the executor and not stored in the document.
 
 `schema/*.json` are JSON Schemas (draft 2020-12) of the same shape. They cannot
@@ -412,7 +428,8 @@ controller's item provider contract.
 
 A task that ran **succeeds** whatever its items report, also when its timeout
 or a stop left items `failed` or `not_run`: the caller reads the items. If the
-connection or session ends, the work stops and the outcome of the task is
+connection or session ends, the work stops, except a package change already
+started, and the outcome of the task is
 unknown. An agent whose output limit is below the result reports
 `output_too_large` even though items may have changed; keep the default
 64 KiB.

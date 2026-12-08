@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://machinarchy.io/schemas/config/v1/package.schema.json",
+  "title": "Machinarchy package item spec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9]([A-Za-z0-9+._-]*[A-Za-z0-9+._])?$",
+      "not": { "pattern": "\\n" }
+    },
+    "state": { "enum": ["present", "absent"] }
+  }
+}

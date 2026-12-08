@@ -11,9 +11,11 @@ const (
 	TypeFile = "file"
 	// TypeDirectory manages one directory, never its content.
 	TypeDirectory = "directory"
+	// TypePackage manages whether one package is installed.
+	TypePackage = "package"
 )
 
-// Values of the state of a file or directory spec. An omitted state means StatePresent.
+// Values of the state of a spec. An omitted state means StatePresent.
 const (
 	StatePresent = "present"
 	StateAbsent  = "absent"
@@ -32,6 +34,9 @@ const (
 
 // NamespacePath is the target-key namespace of filesystem paths.
 const NamespacePath = "path"
+
+// NamespacePackage is the target-key namespace of package names.
+const NamespacePackage = "package"
 
 // Bounds of a document and its fields.
 const (
@@ -84,6 +89,12 @@ type DirectorySpec struct {
 	Owner *string `json:"owner,omitempty"`
 	Group *string `json:"group,omitempty"`
 	Mode  *string `json:"mode,omitempty"`
+}
+
+// PackageSpec is the spec of a package item. A nil field was omitted.
+type PackageSpec struct {
+	Name  string  `json:"name"`
+	State *string `json:"state,omitempty"`
 }
 
 // ContentFrom takes a whole field from elsewhere instead of holding a value.
