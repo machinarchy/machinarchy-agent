@@ -1,5 +1,21 @@
 # AI Change Log
 
+## 2026-12-08 — Make the image pass its scan
+
+- **Changed:** the runtime stage runs `apt-get upgrade`; Trivy uses `ignore-unfixed`, by owner decision.
+- **Why:** the scan failed on 10 CVEs, 7 without a Debian fix, so nothing would be signed.
+- **Files:** `Dockerfile`, `.github/{workflows/docker.yml,WORKFLOWS.md}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** local `linux/amd64` build, `--version`, image user, `systemctl --version`, Trivy 0.70.0 (CRITICAL, HIGH, ignore unfixed): 0 findings; `make deployment-check` (`systemd-analyze` skipped on macOS), YAML parse, `git diff --check`: pass. arm64, a live D-Bus host and CI: not run.
+- **Limitations:** unfixed CVEs, including CRITICAL CVE-2023-45853 (`zlib1g`), no longer block or get reported. Runtime packages now depend on the build date.
+
+## 2026-12-08 — Gate, scan and sign the container image
+
+- **Changed:** `ci.yml` calls `docker.yml` after `verify`, `security`, `distributions` and the release job; the `main`/`v*` push triggers are gone. The image gets an SBOM and provenance, a Trivy scan and a Cosign signature; write permissions are per job; Dependabot watches the Dockerfile.
+- **Why:** images were published without waiting for CI, unscanned and unsigned; brings the agent in line with machinarchy.
+- **Files:** `.github/{workflows/{ci,docker,release}.yml,dependabot.yml,WORKFLOWS.md}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse, `shellcheck` on the `docker.yml` run blocks, the tag-selection script for a main build, stable, beta and invalid tags, `make deployment-check` (`systemd-analyze` skipped on macOS), `git diff --check`: pass. A local `linux/amd64` image build and `--version`: pass. Trivy 0.70.0 on it (CRITICAL, HIGH): **fail**, 26 package findings (10 CVEs) in Debian 12.15 packages, none in the agent binary; 3 CVEs have a fixed version, 7 do not. `actionlint`, arm64, Cosign and a CI run: not run.
+- **Limitations:** the scan runs after the push, so a failing image stays tagged but unsigned. With the current base image the scan fails, so no image would be signed; not yet addressed.
+
 ## 2026-12-08 — `directory` item type (controller roadmap 52.2, ADR-0010)
 
 - **Added:** `configv1.TypeDirectory`, its spec, JSON Schema and fixtures; the `directory` provider with harness cases. ADR-0010 accepted by the owner (D1–D5).

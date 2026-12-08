@@ -144,7 +144,26 @@ jobs:
       id-token: write
       attestations: write
     secrets:
-      # Releases act as a GitHub App, not GITHUB_TOKEN, so the release tag
-      # starts the container image workflow.
+      # Releases act as a GitHub App: GitHub signs its commits, and its events
+      # can trigger other workflows, unlike GITHUB_TOKEN's.
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  # main publishes sha- images; a release on any channel publishes its version.
+  publish-image:
+    name: Container image
+    needs: [verify, security, distributions, orchestrate-release]
+    if: >-
+      ${{
+        github.ref == 'refs/heads/main' ||
+        needs.orchestrate-release.outputs.new_release_published == 'true'
+      }}
+    uses: ./.github/workflows/docker.yml
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+    with:
+      release_tag: ${{ needs.orchestrate-release.outputs.new_release_tag }}
+      ref: ${{ needs.orchestrate-release.outputs.release_sha || github.sha }}
