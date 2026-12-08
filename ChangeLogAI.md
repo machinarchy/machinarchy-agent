@@ -1,5 +1,10 @@
 # AI Change Log
 
+## 2026-12-08 — CI fixes moved onto current main
+
+- **Docs only:** the three CI entries below were cherry-picked from `ai/p52-directory` after #28 merged.
+- **Checks run on this branch:** `make check` (`systemd-analyze` skipped on macOS), YAML parse, `git diff --check`: pass. The image build and scan were not rerun here; `actionlint` and CI: not run.
+
 ## 2026-12-08 — One CI concurrency group per push
 
 - **Changed:** `ci.yml` groups pull requests by number and pushes by run, as machinarchy does.
