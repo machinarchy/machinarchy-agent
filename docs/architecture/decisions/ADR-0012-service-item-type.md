@@ -1,7 +1,7 @@
 # ADR-0012: The `service` item type
 
-- Status: Accepted 2026-12-09 (owner), with D1–D8 as proposed. One point of D3
-  could not be built as written: see the implementation notes.
+- Status: Accepted 2026-12-09 (owner), with D1–D8 as proposed, except D3,
+  amended the same day to let `enable` and `disable` reload systemd.
 - Date: 2026-12-09
 
 ## Context
@@ -20,7 +20,8 @@ their own allow list and are not changed by this ADR.
 
 ## Decisions the owner took
 
-The owner accepted each proposal; the alternatives were not taken.
+The owner accepted each proposal; the alternatives were not taken. D3 reads as
+amended.
 
 ### D1. Spec and target key
 
@@ -44,10 +45,12 @@ The owner accepted each proposal; the alternatives were not taken.
 
 ### D3. Actions
 
-- **Proposed:** only `start`, `stop`, `enable` and `disable`. No restart or
-  reload, no mask or unmask, no `daemon-reload`. A unit whose file changed on
-  disk (`NeedDaemonReload=yes`) fails with `precondition_failed`. Enabling
-  happens before starting, stopping before disabling.
+- **Proposed, as amended:** only `start`, `stop`, `enable` and `disable`. No
+  restart or reload of a unit, no mask or unmask. `enable` and `disable` reload
+  systemd, as `systemctl` does by default; the provider never runs
+  `daemon-reload` otherwise. A unit whose file changed on disk
+  (`NeedDaemonReload=yes`) fails with `precondition_failed`. Enabling happens
+  before starting, stopping before disabling.
 - **Alternative:** run `daemon-reload` first when systemd asks for it.
 
 ### D4. Other units
@@ -106,11 +109,9 @@ The owner accepted each proposal; the alternatives were not taken.
 
 ## Implementation notes (added after acceptance; not part of D1–D8)
 
-- **Departure from D3, waiting for the owner:** `enable` and `disable` reload
-  systemd, as `systemctl` does by default. With `--no-reload`, systemd 257
-  (Debian 13) then reports the unit as changed on disk, so the item failed its
-  own verification. The provider never runs `daemon-reload` itself. The reload
-  also makes systemd read other unit files that changed.
+- Why D3 was amended: with `--no-reload`, systemd 257 (Debian 13) reports the
+  unit as changed on disk after `enable`, so the item failed its own
+  verification. The reload also makes systemd read other changed unit files.
 - D3's reload check applies to units systemd has loaded; an unloaded unit is
   read afresh from disk.
 - D4 also counts `PropagatesStopTo=`. Only direct relations are checked: a

@@ -285,7 +285,7 @@ func (s *serviceItem) Apply(ctx context.Context, observed Observation) (bool, er
 	changed := false
 	for _, verb := range s.verbs(o) {
 		// enable and disable keep systemctl's own reload: without it systemd
-		// reports the unit as changed on disk (ADR-0012, implementation notes).
+		// reports the unit as changed on disk (ADR-0012 D3).
 		result, err := s.options.Run(context.WithoutCancel(ctx), systemctl, "--no-ask-password", verb, "--", s.name)
 		changed = true
 		if err != nil {
