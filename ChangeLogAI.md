@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-08 — ADR-0009 accepted (controller roadmap 50.2)
+
+- **Docs only:** the owner accepted D1–D6.
+- **Files:** ADR-0009, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`. No code change, so no tests run.
+
 ## 2026-12-08 — Secret values for configuration tasks (controller roadmap 50.2, ADR-0009)
 
 - **Added:** salted secret bindings in the task input; the `Secrets` gateway method and its fetch by the resident agent; the secret line of `exec --stdio` and of the executor socket; `file` content from a secret, mode `0600` by default.

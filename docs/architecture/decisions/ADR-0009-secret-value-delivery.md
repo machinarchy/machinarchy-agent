@@ -1,7 +1,7 @@
 # ADR-0009: Secret value delivery for configuration tasks
 
-- Status: Proposed 2026-12-08 (controller roadmap 50.2). Implemented as
-  described; the owner has not accepted the choices below.
+- Status: Accepted 2026-12-08 (owner), with D1–D6 as written (controller
+  roadmap 50.2).
 - Date: 2026-12-08
 
 ## Context
