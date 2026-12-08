@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-09 — Proposed the `service` item type (ADR-0012)
+
+- **Docs only:** a proposal for the owner (controller roadmap 54.1). No service item support is implemented.
+- **Files:** `docs/architecture/decisions/ADR-0012-service-item-type.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`: pass. `make check`: not run (no code changed).
+
 ## 2026-12-08 — Distribution tests clean up their rpm packages in CI
 
 - **Changed:** the rpm fixture builder gives its files to the calling user (`OWNER`), also when the build fails.
