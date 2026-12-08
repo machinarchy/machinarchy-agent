@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-08 — Proposed the `package` item type (ADR-0011)
+
+- **Docs only:** a proposal for the owner. No package support is implemented.
+- **Why:** `AGENTS.md` requires an accepted decision before package management.
+- **Files:** `docs/architecture/decisions/ADR-0011-package-item-type.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`. `make check` and tests: not run (no code changed).
+
 ## 2026-12-08 — Longer stop timeout in the dispatcher tests
 
 - **Changed:** the test harness waits one minute, not 10 seconds, for the dispatcher to stop.
