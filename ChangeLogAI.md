@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-08 — Provider harness on the supported distributions (controller roadmap 52.2, first part)
+
+- **Added:** `TestProvidersTwice` applies every item type twice and fails for a type without cases; `scripts/test-distributions.sh` runs it and the root `file` test offline on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; CI job `distributions` (amd64, arm64), required before a release. `make distro-test` replaces `make container-test`.
+- **Why:** machinarchy vision E1 and ADR-067.
+- **Files:** `internal/providers/{harness_test.go,container_test.go}`, `scripts/test-distributions.sh`, `Makefile`, `.github/{workflows/ci.yml,WORKFLOWS.md}`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `shellcheck`, `golangci-lint` for linux on `internal/providers`: pass; `make distro-test` with the local `debian:bookworm-slim` and `ubuntu:24.04` images, amd64: pass. Debian 13, Ubuntu 26.04, Rocky 9, arm64 and the pinned digests: not run.
+- **Not done:** the `directory` type; a CI run.
+
 ## 2026-12-08 — ADR-0009 accepted (controller roadmap 50.2)
 
 - **Docs only:** the owner accepted D1–D6.

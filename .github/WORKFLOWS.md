@@ -2,7 +2,7 @@
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), then `orchestrate-release` on the three branches |
+| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), `distributions` (`make distro-test` on amd64 and arm64: each provider applied twice on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; image digests are bumped by hand in `scripts/test-distributions.sh`), then `orchestrate-release` on the three branches |
 | `release.yml` | called by `ci.yml` after the checks pass | Release Please for the branch's channel; on a new release builds the Linux archives and bare static binaries, uploads them with `checksums.txt` and attests them |
 | `docker.yml` | pull requests touching the image, pushes to `main`, tags `v*` | builds the image (PRs), pushes `sha-…` images from `main` and the versioned image from a release tag; only a stable tag moves `latest` |
 
