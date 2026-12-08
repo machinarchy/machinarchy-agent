@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-08 — ADR-0010 proposed: the `directory` type (controller roadmap 52.2)
+
+- **Docs only:** proposed, not accepted; nothing implemented.
+- **Files:** ADR-0010, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`.
+
 ## 2026-12-08 — Provider harness on the supported distributions (controller roadmap 52.2, first part)
 
 - **Added:** `TestProvidersTwice` applies every item type twice and fails for a type without cases; `scripts/test-distributions.sh` runs it and the root `file` test offline on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; CI job `distributions` (amd64, arm64), required before a release. `make distro-test` replaces `make container-test`.
