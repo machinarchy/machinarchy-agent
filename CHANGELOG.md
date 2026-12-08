@@ -7,10 +7,17 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- Secret content for `file` items (ADR-0009): the resident agent fetches the
+  values of a command over its client certificate, `exec --stdio` takes them on
+  stdin, and the root executor service uses only values that match the signed
+  task. Needs a controller that supports it.
+- Protocol: the `Secrets` gateway method, `secrets` bindings in
+  `configv1.TaskInput` and the exec secret line; additive, `ProtocolVersion`
+  stays 1.
 - Configuration tasks `config.observe` and `config.apply` with the `file` item
   type (ADR-0008), in the root executor service only, within a per-host scope
   such as `config.apply file /etc/myapp/` in its allow list. The resident agent
-  and `exec --stdio` forward them. Secret content is not supported yet.
+  and `exec --stdio` forward them.
 - Protocol: types and task names for `config.observe` and `config.apply`
   (`configv1.TaskInput`, `TaskOutput`).
 - Protocol: package `configv1`, the `machinarchy.io/config/v1` configuration

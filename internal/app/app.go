@@ -135,6 +135,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		AgentID: identity.AgentID, Workers: a.cfg.Workers, QueueSize: a.cfg.QueueSize,
 		MaxOperationTimeout: a.cfg.MaxOperationTimeout, MaxOutputBytes: a.cfg.MaxOutputBytes,
 		ShutdownTimeout: a.cfg.ShutdownTimeout, Privileged: forward.Client{},
+		Secrets: &secretSource{agent: a, client: client},
 	}, a.logger)
 	if err != nil {
 		return err
@@ -457,6 +458,41 @@ func (p *resultPublisher) PublishResult(ctx context.Context, result agentv1.Resu
 	callCtx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	return p.client.SendResult(callCtx, payload)
+}
+
+// secretSource fetches the secret values of a command from the controller. It
+// keeps nothing.
+type secretSource struct {
+	agent  *Agent
+	client transport.Client
+}
+
+func (s *secretSource) Secrets(ctx context.Context, commandID string) ([]byte, error) {
+	identity := s.agent.store.Snapshot().Identity
+	if identity == nil {
+		return nil, errors.New("the agent is not registered")
+	}
+	request := &agentv1.SecretsRequest{ProtocolVersion: agentv1.ProtocolVersion, RequestID: newID(),
+		AgentID: identity.AgentID, LeaseID: identity.LeaseID, CommandID: commandID, SentAt: time.Now().UTC()}
+	payload, err := agentv1.Seal(s.agent.key, agentv1.KindSecretsRequest, request)
+	if err != nil {
+		return nil, err
+	}
+	callCtx, cancel := context.WithTimeout(ctx, s.agent.cfg.RequestTimeout)
+	defer cancel()
+	data, err := s.client.Secrets(callCtx, payload)
+	if err != nil {
+		return nil, fmt.Errorf("secrets request: %w", err)
+	}
+	var response agentv1.SecretsResponse
+	if err := agentv1.OpenAny(s.agent.cfg.ControllerPublicKeys, agentv1.KindSecretsResponse, data, agentv1.MaxCommandMessageBytes, &response); err != nil {
+		// Not the error itself: it could quote the message.
+		return nil, errors.New("the secrets response is not valid")
+	}
+	if response.RequestID != request.RequestID || response.AgentID != identity.AgentID || response.CommandID != commandID {
+		return nil, errors.New("the secrets response does not match the request")
+	}
+	return response.Secrets, nil
 }
 
 type permanentError struct{ err error }

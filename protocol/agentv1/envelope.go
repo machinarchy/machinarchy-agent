@@ -33,6 +33,8 @@ const (
 	KindRenewResponse    Kind = "lease.renew.response"
 	KindCommand          Kind = "command"
 	KindResult           Kind = "result"
+	KindSecretsRequest   Kind = "secrets.request"
+	KindSecretsResponse  Kind = "secrets.response"
 )
 
 const signingDomain = "machinarchy-agent/v1"

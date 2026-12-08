@@ -30,6 +30,9 @@ var fingerprintPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 type TaskInput struct {
 	FingerprintKey []byte     `json:"fingerprintKey"`
 	Items          []TaskItem `json:"items"`
+	// Secrets binds the value of each secret reference the items hold. It is
+	// omitted when they hold none.
+	Secrets []SecretBinding `json:"secrets,omitempty"`
 }
 
 // TaskItem is one item of a task. Fingerprint is the planned one and is set for
@@ -59,7 +62,10 @@ func DecodeTaskInput(data []byte, apply bool) (TaskInput, error) {
 		errs.add("", "", CodeInvalidType)
 		return TaskInput{}, errs
 	}
-	unknown(fields, &errs, "", "", "fingerprintKey", "items")
+	unknown(fields, &errs, "", "", "fingerprintKey", "items", "secrets")
+	if raw, given := fields["secrets"]; given {
+		input.Secrets = decodeSecretBindings(raw, &errs)
+	}
 	if _, isText := text(fields["fingerprintKey"]); !isText ||
 		json.Unmarshal(fields["fingerprintKey"], &input.FingerprintKey) != nil || len(input.FingerprintKey) != FingerprintKeyBytes {
 		errs.add("", "/fingerprintKey", CodeInvalidValue)

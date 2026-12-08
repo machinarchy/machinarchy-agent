@@ -48,6 +48,7 @@ type Controller struct {
 	server        *grpc.Server
 	agents        map[string]*agent
 	registrations map[string]string // request ID -> agent ID
+	secretValues  map[string][]byte // command ID -> message
 	seen          map[string]bool   // command IDs ever queued (de-duplication)
 	results       chan agentv1.Result
 	seq           atomic.Int64
@@ -105,7 +106,7 @@ func WithAddress(addr string) Option { return func(c *Controller) { c.addr = add
 // Start listens and serves the agent gateway until Close.
 func Start(_ context.Context, key ed25519.PrivateKey, enrollmentToken string, options ...Option) (*Controller, error) {
 	c := &Controller{Key: key, EnrollmentToken: enrollmentToken, LeaseTTL: time.Minute, Heartbeat: 5 * time.Second,
-		AckWait: 2 * time.Second, addr: "127.0.0.1:0", agents: map[string]*agent{}, registrations: map[string]string{},
+		AckWait: 2 * time.Second, addr: "127.0.0.1:0", agents: map[string]*agent{}, registrations: map[string]string{}, secretValues: map[string][]byte{},
 		seen: map[string]bool{}, results: make(chan agentv1.Result, 256), errs: make(chan error, 64)}
 	c.AutoAck.Store(true)
 	for _, option := range options {
@@ -287,6 +288,38 @@ func (c *Controller) sendResult(ctx context.Context, in *frame) (*frame, error) 
 		c.report(c.Send(context.Background(), result.AgentID, agentv1.Command{Type: agentv1.CommandResultAck, OperationID: result.OperationID}))
 	}
 	return &frame{}, nil
+}
+
+// SetSecrets sets the message, an encoded configv1.SecretValues, that answers a
+// request for the values of a command.
+func (c *Controller) SetSecrets(commandID string, message []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.secretValues[commandID] = message
+}
+
+// secrets answers, as the controller must, only an agent that presented its
+// client certificate and holds a live lease.
+func (c *Controller) secrets(ctx context.Context, in *frame) (*frame, error) {
+	denied := status.Error(codes.PermissionDenied, "not authorized")
+	var request agentv1.SecretsRequest
+	if err := agentv1.OpenFromAgent(agentv1.KindSecretsRequest, in.data, agentv1.MaxControlMessageBytes, c.keyFor, &request); err != nil {
+		return nil, denied
+	}
+	key, _ := c.keyFor(request.AgentID)
+	if !c.requireClientCert || c.checkClientCert(ctx, key) != nil {
+		return nil, denied
+	}
+	c.mu.Lock()
+	a := c.agents[request.AgentID]
+	valid := a.leaseID == request.LeaseID && time.Now().Before(a.leaseUntil)
+	message, known := c.secretValues[request.CommandID]
+	c.mu.Unlock()
+	if !valid || !known {
+		return nil, denied
+	}
+	return c.seal(agentv1.KindSecretsResponse, &agentv1.SecretsResponse{ProtocolVersion: agentv1.ProtocolVersion,
+		RequestID: request.RequestID, AgentID: request.AgentID, CommandID: request.CommandID, Secrets: message})
 }
 
 // commands serves one stream: the opening request proves identity and lease,

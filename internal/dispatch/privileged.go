@@ -8,12 +8,19 @@ import (
 	"github.com/machinarchy/machinarchy-agent/internal/forward"
 	"github.com/machinarchy/machinarchy-agent/internal/state"
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
 
 // Forwarder sends a signed privileged command to the root executor service. Its
 // errors are those of package forward.
 type Forwarder interface {
-	Forward(ctx context.Context, envelope []byte, task string) (agentv1.ExecReply, error)
+	Forward(ctx context.Context, envelope []byte, task string, secrets []byte) (agentv1.ExecReply, error)
+}
+
+// SecretSource asks the controller for the values of a command this agent
+// holds, as an encoded configv1.SecretValues.
+type SecretSource interface {
+	Secrets(ctx context.Context, commandID string) ([]byte, error)
 }
 
 const (
@@ -59,6 +66,13 @@ func (d *Dispatcher) admit(op *state.Operation, cmd agentv1.Command, envelope []
 	}
 	// The envelope is what gets forwarded and holds the input: keeping a
 	// second copy would only grow the state file.
+	if cmd.Capability == agentv1.TaskConfigObserve || cmd.Capability == agentv1.TaskConfigApply {
+		// An input the service would refuse needs no values.
+		input, err := configv1.DecodeTaskInput(cmd.Input, cmd.Capability == agentv1.TaskConfigApply)
+		if err == nil && len(input.Secrets) > 0 {
+			op.SecretsCommandID, op.SecretBindings = cmd.CommandID, input.Secrets
+		}
+	}
 	op.Envelope, op.Input = envelope, nil
 	return ""
 }
@@ -72,7 +86,7 @@ func (d *Dispatcher) executePrivileged(execCtx, ctx context.Context, exec *execu
 	var reply agentv1.ExecReply
 	err := forward.ErrMissing // a queued operation recovered without a forwarder
 	if d.opts.Privileged != nil {
-		reply, err = d.opts.Privileged.Forward(runCtx, op.Envelope, op.Capability)
+		reply, err = d.opts.Privileged.Forward(runCtx, op.Envelope, op.Capability, d.secrets(runCtx, op))
 	}
 	d.mu.Lock()
 	cancelledByOp := exec.cancelledByOp
@@ -110,6 +124,25 @@ func (d *Dispatcher) executePrivileged(execCtx, ctx context.Context, exec *execu
 	}
 	d.complete(op.OperationID, status, code, output)
 	d.notifyOutbox()
+}
+
+// secrets fetches the values of a task that binds some, keeping only those that
+// match. They are never persisted. Without them the task still runs, and the
+// items that need one fail as secret_unavailable.
+func (d *Dispatcher) secrets(ctx context.Context, op state.Operation) []byte {
+	if len(op.SecretBindings) == 0 || d.opts.Secrets == nil {
+		return nil
+	}
+	message, err := d.opts.Secrets.Secrets(ctx, op.SecretsCommandID)
+	if err != nil {
+		d.logger.Warn("secret values were not delivered", "operation_id", op.OperationID, "error", err)
+		return nil
+	}
+	filtered, complete := configv1.FilterSecretValues(op.SecretBindings, message)
+	if !complete {
+		d.logger.Warn("some secret values are missing or do not match the task", "operation_id", op.OperationID)
+	}
+	return filtered
 }
 
 // privilegedBytes is what unfinished privileged operations keep in the state.

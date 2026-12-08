@@ -23,6 +23,7 @@ the signed envelopes below, carried as opaque bytes with the content subtype
 | `Register` | unary | signed `register.request`, answered with a signed `register.response` |
 | `Renew` | unary | signed `lease.renew.request`, answered with a signed `lease.renew.response` |
 | `SendResult` | unary | signed `result`, answered with an empty message; needs a live lease |
+| `Secrets` | unary | signed `secrets.request`, answered with a signed `secrets.response`; needs a live lease and the client certificate (see [Secret values](#secret-values)) |
 | `Commands` | bidirectional stream | the agent opens it with a signed `lease.renew.request` naming its current lease (sent within the clock skew); the controller then sends one signed `command` at a time and waits for the agent to send the command ID back as an acknowledgement |
 
 Behaviour the agent relies on:
@@ -171,6 +172,11 @@ command line. `machinarchy-agent --version` prints the executor version and
 <signed Envelope of kind "exec.request">
 ```
 
+A privileged configuration task with secret bindings may have a third line, the
+[secret values](#secret-values), of at most `MaxSecretValuesBytes` beyond that
+bound (`AppendExecSecrets` adds it, `CutExecSecrets` splits it). Any other
+request with such a line is refused as `invalid_request`.
+
 The key comes with the request, so the signature guards against mix-ups and
 replay only. The kind differs from `command`, so a signature never crosses
 between the resident agent and ephemeral mode.
@@ -304,7 +310,8 @@ Only an attached `launch` is accepted: `detach`, `status`, `cancel` and
 `cleanup` are refused as `invalid_request`.
 
 **On the socket** (one connection, one request): the envelope as one line of
-JSON; for `executor.upgrade`, then exactly `size` bytes, which are the sender's
+JSON; for a task with secret bindings, then the line of values when there are
+any; for `executor.upgrade`, then exactly `size` bytes, which are the sender's
 own executable; then the sender half-closes. The service answers with empty
 keep-alive lines and one framed `ExecReply`. Closing the connection stops a
 running program. The service checks the caller's group, the signature against
@@ -333,7 +340,7 @@ The same four codes are `ExecRefusal.Code` values. `executor.probe` and
 
 `protocol/configv1` is the `machinarchy.io/config/v1` document and its item
 types (controller ADR-076, ADR-077, ADR-079). It is not a wire message and
-does not change `ProtocolVersion`. No capability or task uses it yet.
+does not change `ProtocolVersion`. The configuration tasks use it.
 
 ```json
 {"apiVersion": "machinarchy.io/config/v1",
@@ -398,11 +405,45 @@ unknown. An agent whose output limit is below the result reports
 
 The root service refuses a task with no scope line for it with
 `task_not_allowed_on_host`, and an item outside the scope with `not_allowed`.
-Until value delivery exists, a `present` item with `contentFrom` fails with
-`secret_unavailable`. The root service runs one `config.apply` at a time; one
+A `present` item with `contentFrom` whose value was not delivered or does not
+match fails with `secret_unavailable`. The root service runs one `config.apply` at a time; one
 that gets no turn within its timeout reports its items `not_run`. The resident
 agent rejects a command with `queue_full` when its unfinished privileged
 commands would exceed 8 MiB.
+
+## Secret values
+
+Machinarchy ADR-079 §3, ADR-0009. A signed task input never holds a value. It
+holds one binding per referenced secret version, omitted when there is none:
+
+```json
+{"secrets": [{"id": "<secret id>", "version": 3,
+              "salt": "<32 random bytes, base64>", "digest": "sha256:<hex of SHA-256(salt || value)>"}]}
+```
+
+`configv1.BindSecret` makes a binding. The values travel apart from the task as
+one line of JSON (`configv1.EncodeSecretValues`):
+
+```json
+{"values": [{"id": "<secret id>", "version": 3, "value": "<base64>"}]}
+```
+
+A value is 1 byte to 32 KiB; all values of a task are at most 64 KiB, which
+also bounds what one task can reference. The agent, `exec --stdio` and the root
+service drop a value that does not match its binding.
+
+- **Over SSH:** the third line of `exec --stdio` input.
+- **Resident agent:** when it starts a task with bindings it calls `Secrets`
+  with `SecretsRequest`: `protocol_version`, `request_id`, `agent_id`,
+  `lease_id`, `command_id`, `sent_at`. `SecretsResponse` repeats
+  `request_id`, `agent_id` and `command_id` and carries the line above as
+  `secrets`. A failed call is not retried: the items that need a value fail
+  with `secret_unavailable`, the others run.
+- Values are held in memory only: not in the agent state, the executor ledger,
+  results or logs.
+
+An agent or executor older than this rejects `secrets` in a task input as an
+unknown field, so send bindings only to one that supports them.
 
 ## What the controller must implement
 
@@ -417,8 +458,13 @@ repository's integration tests. A controller must:
 - **Agent records:** persist `agent_id`, `host_id`, the public key, the lease
   and the registration `request_id` for idempotent retries.
 - **Gateway service:** serve `machinarchy.agent.v1.AgentGateway` over TLS
-  with the four methods above, rate-limit unauthenticated calls, bound the
+  with the five methods above, rate-limit unauthenticated calls, bound the
   number of open streams, and cap message sizes.
+- **Secrets:** answer only a caller whose client certificate holds the key of
+  the signing agent (also when certificates are otherwise `optional`), with a
+  live lease, for an unexpired command sent to that agent, and with only the
+  versions that command binds. Never store or log a value, and keep it out of
+  the command queue and broker.
 - **Command queue:** a durable queue per agent with at-least-once delivery in
   order; an agent can never receive another agent's commands.
 - **Responders and results:**

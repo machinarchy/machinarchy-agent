@@ -228,6 +228,14 @@ func TestGoldenWireFormat(t *testing.T) {
 			input, err := SealExec(controller, samplePrivilegedExecRequest())
 			return bytes.TrimSuffix(input, []byte("\n")), err
 		},
+		"secrets_request.json": func() ([]byte, error) {
+			return Seal(agent, KindSecretsRequest, &SecretsRequest{ProtocolVersion: 1, RequestID: "req-3", AgentID: "agent-1",
+				LeaseID: "lease-1", CommandID: "cmd-1", SentAt: fixedTime})
+		},
+		"secrets_response.json": func() ([]byte, error) {
+			return Seal(controller, KindSecretsResponse, &SecretsResponse{ProtocolVersion: 1, RequestID: "req-3", AgentID: "agent-1",
+				CommandID: "cmd-1", Secrets: json.RawMessage(`{"values":[{"id":"0b6c2a8e-1f4d-4c3a-9a51-7d2e8f90ab12","version":1,"value":"c2FtcGxl"}]}`)})
+		},
 		"register_response.json": func() ([]byte, error) {
 			return Seal(controller, KindRegisterResponse, &RegisterResponse{ProtocolVersion: 1, RequestID: "req-1", AgentID: "agent-1",
 				HostID: "host-1", Lease: &Lease{LeaseID: "lease-1", ExpiresAt: fixedTime.Add(time.Minute), HeartbeatIntervalMillis: 15000}})

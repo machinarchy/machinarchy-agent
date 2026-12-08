@@ -42,10 +42,10 @@ type Client struct {
 	Executable string
 }
 
-// Forward sends the envelope, and for executor.upgrade the executable, and
-// returns the reply. Cancelling ctx closes the connection, which makes the
+// Forward sends the envelope, then secrets as a second line when there are
+// any, and for executor.upgrade the executable, and returns the reply. Cancelling ctx closes the connection, which makes the
 // service stop what it runs. Nothing is retried.
-func (c Client) Forward(ctx context.Context, envelope []byte, task string) (agentv1.ExecReply, error) {
+func (c Client) Forward(ctx context.Context, envelope []byte, task string, secrets []byte) (agentv1.ExecReply, error) {
 	var none agentv1.ExecReply
 	// One line: the signed body is base64, so compacting changes nothing signed.
 	var line bytes.Buffer
@@ -53,6 +53,13 @@ func (c Client) Forward(ctx context.Context, envelope []byte, task string) (agen
 		return none, fmt.Errorf("%w: envelope", agentv1.ErrInvalidMessage)
 	}
 	line.WriteByte('\n')
+	if len(secrets) > 0 {
+		if bytes.IndexByte(secrets, '\n') >= 0 {
+			return none, fmt.Errorf("%w: secret values", agentv1.ErrInvalidMessage)
+		}
+		line.Write(secrets)
+		line.WriteByte('\n')
+	}
 	var build *os.File
 	if task == agentv1.TaskExecutorUpgrade {
 		file, err := c.openExecutable()

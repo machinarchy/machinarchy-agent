@@ -125,6 +125,9 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 	if refused != nil {
 		return refused
 	}
+	if len(input.config.Secrets) > 0 {
+		input.secrets = readSecrets(reader, input.config.Secrets)
+	}
 	ledger, err := ephemeral.OpenLedger(s.stateDir)
 	if err != nil {
 		return s.refusal(task.commandID, agentv1.RefusalUnavailable, "the state directory is not usable")
@@ -168,7 +171,7 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 		}
 		finish(reply, output, err, "executor.upgrade failed")
 	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
-		s.configure(conn, task, input.config, scope, reply)
+		s.configure(conn, task, input.config, input.secrets, scope, reply)
 	}
 	ledger.LogTask(s.now(), task.task, task.operationID, *reply.ExitCode, reply.TimedOut, reply.Cancelled)
 	return reply
@@ -189,6 +192,22 @@ func readLine(reader *bufio.Reader) ([]byte, error) {
 			return nil, err
 		}
 	}
+}
+
+// readSecrets reads the line of values that follows a task with bindings. A
+// missing, oversized or invalid line delivers nothing, and a value that does not
+// match its binding is dropped: the items that need it then fail.
+func readSecrets(reader *bufio.Reader, bindings []configv1.SecretBinding) map[configv1.SecretRef][]byte {
+	line, err := readLine(reader)
+	if err != nil {
+		return nil
+	}
+	values, err := configv1.DecodeSecretValues(line)
+	if err != nil {
+		slog.Warn("the secret values are not usable")
+		return nil
+	}
+	return configv1.MatchSecrets(bindings, values)
 }
 
 // verify checks signature, privilege mark, target and validity window, in that
@@ -277,6 +296,9 @@ type taskInput struct {
 	argv    []string
 	upgrade agentv1.ExecutorUpgradeInput
 	config  configv1.TaskInput
+	// secrets are the delivered values that match the signed task. They are
+	// held in memory only.
+	secrets map[configv1.SecretRef][]byte
 }
 
 func (s *Service) checkInput(task request) (taskInput, *agentv1.ExecReply) {
