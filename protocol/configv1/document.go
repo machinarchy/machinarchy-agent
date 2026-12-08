@@ -126,7 +126,7 @@ func (d *Document) Validate() error {
 			seen[id] = true
 		}
 		switch item.Type {
-		case TypeFile:
+		case TypeFile, TypeDirectory:
 		case "":
 			errs.add(id, pointer+"/type", CodeRequired)
 			continue
@@ -138,7 +138,12 @@ func (d *Document) Validate() error {
 			errs.add(id, pointer+"/spec", CodeRequired)
 			continue
 		}
-		_, refused := parseFileSpec(item.Spec)
+		var refused Errors
+		if item.Type == TypeDirectory {
+			_, refused = parseDirectorySpec(item.Spec)
+		} else {
+			_, refused = parseFileSpec(item.Spec)
+		}
 		for _, refusal := range refused {
 			errs.add(id, pointer+"/spec"+refusal.Field, refusal.Code)
 		}
@@ -149,12 +154,20 @@ func (d *Document) Validate() error {
 // TargetKey identifies what an item manages. Two items conflict when namespace
 // and key are equal byte for byte, whatever their types. The error is an Errors.
 func TargetKey(item Item) (namespace, key string, err error) {
-	if item.Type != TypeFile {
+	switch item.Type {
+	case TypeFile:
+		spec, err := ParseFileSpec(item.Spec)
+		if err != nil {
+			return "", "", err
+		}
+		return NamespacePath, spec.Path, nil
+	case TypeDirectory:
+		spec, err := ParseDirectorySpec(item.Spec)
+		if err != nil {
+			return "", "", err
+		}
+		return NamespacePath, spec.Path, nil
+	default:
 		return "", "", Errors{{ItemID: shownID(item.ID), Field: "/type", Code: CodeUnsupportedItem}}
 	}
-	spec, err := ParseFileSpec(item.Spec)
-	if err != nil {
-		return "", "", err
-	}
-	return NamespacePath, spec.Path, nil
 }

@@ -1,0 +1,10 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "app",
+      "type": "directory",
+      "spec": {}
+    }
+  ]
+}

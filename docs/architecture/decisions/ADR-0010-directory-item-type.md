@@ -1,6 +1,6 @@
 # ADR-0010: The `directory` item type
 
-- Status: **Proposed** 2026-12-08. Nothing here is implemented.
+- Status: Accepted 2026-12-08 (owner), with D1–D5 as proposed.
 - Date: 2026-12-08
 
 ## Context
@@ -11,7 +11,9 @@ the path namespace with `file` (machinarchy ADR-076 §5). The item provider
 contract and ADR-0008 apply unchanged: the root executor service only, within
 the host scope, with the same parent checks and refused paths.
 
-## Decisions for the owner
+## Decisions the owner took
+
+The owner accepted each proposal; the alternatives were not taken.
 
 ### D1. Spec
 
@@ -66,3 +68,15 @@ A mode or owner change on a directory above a protected tree (for example
 - A scope line ending in `/` covers what is below it, not the directory itself
   (ADR-0008 D3): managing `/srv/app` needs `config.apply directory /srv/app`.
 - The harness needs cases for the type.
+
+## Implementation notes (added after acceptance; not part of D1–D5)
+
+- A new directory is staged beside the target and renamed into place.
+- A change of owner or group first narrows the mode to what the old and the new
+  mode both grant.
+- Whether a directory to remove is empty is checked when applying, so a plan
+  shows it as drifted, and `file` items earlier in the task can empty it.
+- D4 "contains a refused path" is read as including directories that hold
+  systemd units and enablement links (`.../systemd`, and `system`, `user`,
+  `*.wants`, `*.requires` below it) and `.local` and `.local/state`, the
+  parents of ephemeral mode's ledger.

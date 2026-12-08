@@ -1,0 +1,13 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "app",
+      "type": "directory",
+      "spec": {
+        "path": "/srv/app",
+        "mode": "2775"
+      }
+    }
+  ]
+}

@@ -23,7 +23,7 @@ import (
 // maxExistingBytes bounds the file a file item reads and replaces.
 const maxExistingBytes = 16 << 20
 
-// FileOptions are what tests change. The zero value is a real host: every
+// FileOptions are what tests change, for file and directory items. The zero value is a real host: every
 // directory from "/" must belong to root.
 type FileOptions struct {
 	// Base is the directory from which parents are checked; "" is "/".
@@ -188,7 +188,7 @@ func (f *file) Observe(ctx context.Context) (Observation, error) {
 		}
 		state.wantUID, state.wantGID = uid, gid
 	}
-	missing, err := f.checkParents()
+	missing, err := checkParents(f.options, f.path)
 	if err != nil {
 		return nil, err
 	}
@@ -240,15 +240,15 @@ func (f *file) Observe(ctx context.Context) (Observation, error) {
 // checkParents requires every directory from Base to the target's parent to be
 // a real directory that only Owner can write, so that nobody else can redirect
 // or replace the target. missing reports that one does not exist.
-func (f *file) checkParents() (missing bool, err error) {
-	parent := filepath.Dir(f.path)
-	relative, err := filepath.Rel(f.options.Base, parent)
+func checkParents(options FileOptions, target string) (missing bool, err error) {
+	parent := filepath.Dir(target)
+	relative, err := filepath.Rel(options.Base, parent)
 	if err != nil || relative == ".." || strings.HasPrefix(relative, "../") {
 		return false, failure(configv1.ClassNotAllowed, "no item may manage this path")
 	}
-	dirs := []string{f.options.Base}
+	dirs := []string{options.Base}
 	if relative != "." {
-		current := f.options.Base
+		current := options.Base
 		for _, segment := range strings.Split(relative, "/") {
 			current = filepath.Join(current, segment)
 			dirs = append(dirs, current)
@@ -268,7 +268,7 @@ func (f *file) checkParents() (missing bool, err error) {
 		switch {
 		case !info.IsDir():
 			return false, failure(configv1.ClassPreconditionFailed, "a part of the path is a link or not a directory")
-		case !ok || stat.Uid != f.options.Owner || info.Mode().Perm()&0o022 != 0:
+		case !ok || stat.Uid != options.Owner || info.Mode().Perm()&0o022 != 0:
 			return false, failure(configv1.ClassPreconditionFailed, "a directory on the path can be written by a user other than root")
 		}
 	}

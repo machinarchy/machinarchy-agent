@@ -7,6 +7,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- The `directory` item type (ADR-0010): owner, group and mode of one directory,
+  creation without missing parents, removal when empty; never recursive. System
+  directories are refused. Allow it per host, for example
+  `config.apply directory /srv/app`. Needs a controller that supports it.
+- Provider tests on Debian 12 and 13, Ubuntu 24.04 and 26.04 and Rocky Linux 9,
+  required before a release.
 - Secret content for `file` items (ADR-0009): the resident agent fetches the
   values of a command over its client certificate, `exec --stdio` takes them on
   stdin, and the root executor service uses only values that match the signed

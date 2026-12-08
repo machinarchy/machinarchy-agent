@@ -5,22 +5,29 @@ import "encoding/json"
 // APIVersion is the only document version this package knows.
 const APIVersion = "machinarchy.io/config/v1"
 
-// TypeFile is the item type that manages one file.
-const TypeFile = "file"
+// Item types.
+const (
+	// TypeFile manages one file.
+	TypeFile = "file"
+	// TypeDirectory manages one directory, never its content.
+	TypeDirectory = "directory"
+)
 
-// Values of FileSpec.State. An omitted state means StatePresent.
+// Values of the state of a file or directory spec. An omitted state means StatePresent.
 const (
 	StatePresent = "present"
 	StateAbsent  = "absent"
 )
 
-// Defaults of an omitted FileSpec field. They are applied by the executor and
+// Defaults of an omitted file or directory spec field. They are applied by the executor and
 // never filled into a stored document.
 const (
 	DefaultOwner      = "root"
 	DefaultGroup      = "root"
 	DefaultMode       = "0644"
 	DefaultSecretMode = "0600"
+	// DefaultDirectoryMode is the mode of a directory spec without one.
+	DefaultDirectoryMode = "0755"
 )
 
 // NamespacePath is the target-key namespace of filesystem paths.
@@ -68,6 +75,15 @@ type FileSpec struct {
 	Owner       *string      `json:"owner,omitempty"`
 	Group       *string      `json:"group,omitempty"`
 	Mode        *string      `json:"mode,omitempty"`
+}
+
+// DirectorySpec is the spec of a directory item. A nil field was omitted.
+type DirectorySpec struct {
+	Path  string  `json:"path"`
+	State *string `json:"state,omitempty"`
+	Owner *string `json:"owner,omitempty"`
+	Group *string `json:"group,omitempty"`
+	Mode  *string `json:"mode,omitempty"`
 }
 
 // ContentFrom takes a whole field from elsewhere instead of holding a value.

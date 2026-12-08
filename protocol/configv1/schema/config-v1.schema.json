@@ -26,11 +26,19 @@
           "pattern": "^[a-z0-9]([a-z0-9_.-]*[a-z0-9])?$",
           "not": { "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" }
         },
-        "type": { "enum": ["file"] },
+        "type": { "enum": ["file", "directory"] },
         "spec": { "type": "object" }
       },
-      "if": { "properties": { "type": { "const": "file" } }, "required": ["type"] },
-      "then": { "properties": { "spec": { "$ref": "file.schema.json" } } }
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "file" } }, "required": ["type"] },
+          "then": { "properties": { "spec": { "$ref": "file.schema.json" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "directory" } }, "required": ["type"] },
+          "then": { "properties": { "spec": { "$ref": "directory.schema.json" } } }
+        }
+      ]
     }
   }
 }

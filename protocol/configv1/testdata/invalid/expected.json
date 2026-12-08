@@ -689,5 +689,50 @@
       }
     ],
     "schemaAccepts": true
+  },
+  "directory-content.json": {
+    "errors": [
+      {
+        "itemId": "app",
+        "field": "/items/0/spec/content",
+        "code": "unsupported_item"
+      }
+    ]
+  },
+  "directory-absent-with-mode.json": {
+    "errors": [
+      {
+        "itemId": "app",
+        "field": "/items/0/spec/mode",
+        "code": "field_not_allowed"
+      }
+    ]
+  },
+  "directory-mode-setgid.json": {
+    "errors": [
+      {
+        "itemId": "app",
+        "field": "/items/0/spec/mode",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "directory-path-trailing-slash.json": {
+    "errors": [
+      {
+        "itemId": "app",
+        "field": "/items/0/spec/path",
+        "code": "invalid_value"
+      }
+    ]
+  },
+  "directory-path-missing.json": {
+    "errors": [
+      {
+        "itemId": "app",
+        "field": "/items/0/spec/path",
+        "code": "required"
+      }
+    ]
   }
 }

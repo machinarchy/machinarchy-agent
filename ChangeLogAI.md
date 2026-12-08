@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-08 — `directory` item type (controller roadmap 52.2, ADR-0010)
+
+- **Added:** `configv1.TypeDirectory`, its spec, JSON Schema and fixtures; the `directory` provider with harness cases. ADR-0010 accepted by the owner (D1–D5).
+- **Why:** machinarchy vision E1.
+- **Files:** `protocol/configv1`, `internal/{providers,schemacheck}`, ADR-0010, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `docs/{protocol,security}.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (`systemd-analyze` skipped on macOS), `make vuln`, `golangci-lint` for linux on `internal/providers`, 30 s of `FuzzDecodeDocument`, `providers` tests in a Linux container as root and as `nobody`, `make distro-test` with the local `debian:bookworm-slim` and `ubuntu:24.04` images (amd64): pass. Debian 13, Ubuntu 26.04, Rocky 9, arm64, the pinned digests and CI: not run.
+- **Not done:** the controller side (52.3); a release; an independent review; a real systemd host.
+
 ## 2026-12-08 — ADR-0010 proposed: the `directory` type (controller roadmap 52.2)
 
 - **Docs only:** proposed, not accepted; nothing implemented.

@@ -23,6 +23,14 @@ type harnessCase struct {
 // harnessCases lists the cases of every item type, below an empty directory
 // that only root can write. A type without cases fails the harness.
 var harnessCases = map[string]func(dir string) []harnessCase{
+	configv1.TypeDirectory: func(dir string) []harnessCase {
+		path := filepath.Join(dir, "app")
+		return []harnessCase{{name: "create, change, remove", specs: []map[string]any{
+			{"path": path},
+			{"path": path, "owner": "nobody", "mode": "0700"},
+			{"path": path, "state": "absent"},
+		}}}
+	},
 	configv1.TypeFile: func(dir string) []harnessCase {
 		path := filepath.Join(dir, "app.conf")
 		return []harnessCase{{name: "create, change, remove", specs: []map[string]any{

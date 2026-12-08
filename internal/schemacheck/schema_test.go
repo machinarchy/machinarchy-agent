@@ -20,8 +20,9 @@ func compile(t *testing.T) *jsonschema.Schema {
 	t.Helper()
 	compiler := jsonschema.NewCompiler()
 	for id, raw := range map[string][]byte{
-		configv1.DocumentSchemaID: configv1.DocumentSchema(),
-		configv1.FileSchemaID:     configv1.FileSchema(),
+		configv1.DocumentSchemaID:  configv1.DocumentSchema(),
+		configv1.FileSchemaID:      configv1.FileSchema(),
+		configv1.DirectorySchemaID: configv1.DirectorySchema(),
 	} {
 		document, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 		if err != nil {
