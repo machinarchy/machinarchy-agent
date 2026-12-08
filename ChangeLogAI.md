@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-09 — Skip CI checks on release merges
+
+- **Changed:** a push to `main`, `beta` or `alpha` whose commit is `chore(<branch>): release …` skips `verify`, `security` and `distributions` and goes straight to the release. `publish-image` and the image scan and sign jobs state their own status conditions so the skipped checks do not skip them.
+- **Why:** the release pull request already ran them (about 3 minutes repeated).
+- **Files:** `.github/workflows/{ci,release,docker}.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse of the workflows. **Not run:** actionlint, and no run on GitHub.
+- **Limitations:** safe only with required, up-to-date status checks; the `main` ruleset listed none on 2026-12-09.
+
 ## 2026-12-09 — `user` and `group` item types (ADR-0013)
 
 - **Decided (owner):** ADR-0013 accepted as proposed (controller roadmap E4, 55.1).

@@ -24,6 +24,10 @@ env:
 jobs:
   verify:
     name: Build, vet, lint, race tests, coverage
+    # A release merge changes only the version: its pull request ran this job.
+    if: >-
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -79,6 +83,10 @@ jobs:
 
   security:
     name: govulncheck, fuzz smoke
+    # A release merge changes only the version: its pull request ran this job.
+    if: >-
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -106,6 +114,10 @@ jobs:
 
   distributions:
     name: Providers on the supported distributions (${{ matrix.arch }})
+    # A release merge changes only the version: its pull request ran this job.
+    if: >-
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -135,7 +147,12 @@ jobs:
 
   orchestrate-release:
     name: Evaluate and create semantic release
-    if: ${{ github.event_name == 'push' && contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref) }}
+    # The checks are skipped on a release merge, and a skipped need would skip
+    # this job too without the status functions.
+    if: >-
+      !cancelled() && !failure() &&
+      github.event_name == 'push' &&
+      contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
     needs: [verify, security, distributions]
     uses: ./.github/workflows/release.yml
     permissions:
@@ -153,10 +170,13 @@ jobs:
   publish-image:
     name: Container image
     needs: [verify, security, distributions, orchestrate-release]
+    # The checks are skipped on a release merge, hence the status functions.
     if: >-
       ${{
-        github.ref == 'refs/heads/main' ||
-        needs.orchestrate-release.outputs.new_release_published == 'true'
+        !cancelled() && !failure() &&
+        needs.orchestrate-release.result == 'success' &&
+        (github.ref == 'refs/heads/main' ||
+        needs.orchestrate-release.outputs.new_release_published == 'true')
       }}
     uses: ./.github/workflows/docker.yml
     permissions:

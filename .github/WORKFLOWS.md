@@ -2,8 +2,8 @@
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), `distributions` (`make distro-test` on amd64 and arm64: each provider applied twice on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; image digests are bumped by hand in `scripts/test-distributions.sh`), then `orchestrate-release` on the three branches and `publish-image` (every `main` push; a release on `beta`/`alpha`) |
-| `release.yml` | called by `ci.yml` after the checks pass | Release Please for the branch's channel; on a new release builds the Linux archives and bare static binaries, uploads them with `checksums.txt` and attests them |
+| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), `distributions` (`make distro-test` on amd64 and arm64: each provider applied twice on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; image digests are bumped by hand in `scripts/test-distributions.sh`), then `orchestrate-release` on the three branches and `publish-image` (every `main` push; a release on `beta`/`alpha`). A push whose commit is `chore(<branch>): release …` skips the checks (the release pull request ran them) and only releases |
+| `release.yml` | called by `ci.yml` after the checks pass, or directly on a release merge | Release Please for the branch's channel; on a new release builds the Linux archives and bare static binaries, uploads them with `checksums.txt` and attests them |
 | `docker.yml` | pull requests touching the image; called by `ci.yml` | builds and checks the image (PRs); publishes, scans and signs it (see "Container image") |
 
 Every action is pinned by commit SHA (the tag is in a comment); Dependabot
@@ -13,7 +13,7 @@ separate gosec step.
 ## Container image
 
 `ci.yml` calls `docker.yml` only after `verify`, `security`, `distributions`
-and the release job succeed; pushing a tag by hand publishes nothing. It pushes
+and the release job succeed (on a release merge the first three are skipped); pushing a tag by hand publishes nothing. It pushes
 `linux/amd64` and `linux/arm64` with an SBOM and build provenance, scans that
 digest with Trivy (a CRITICAL or HIGH finding with a fix fails the run; unfixed
 ones are neither reported nor blocking), then signs it with Cosign (keyless). A `main` push without a release gets `sha-…`; a release gets its
@@ -77,7 +77,8 @@ branch; a pre-release never gets `latest`; the CI run of a push is never
 cancelled (only pull request runs are), so a release is not cut off.
 
 **Set up once:** create `beta` and `alpha` from `main`, protect all three
-(required checks `verify` and `security`, no force pushes). The `protocol`
+(required, up-to-date checks `verify`, `security` and both `distributions` jobs, no
+force pushes; release merges rely on them). The `protocol`
 module is tagged by hand as `protocol/v0.1.0` (the `v*` triggers do not match
 it).
 

@@ -147,6 +147,8 @@ jobs:
   scan:
     name: Scan the published digest
     needs: publish
+    # The caller skips its checks on a release merge, which would skip this too.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -183,6 +185,7 @@ jobs:
   sign:
     name: Sign the published digest
     needs: [publish, scan]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.scan.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
