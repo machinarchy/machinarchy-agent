@@ -135,7 +135,9 @@ func (h *harness) stop() {
 		if err != nil {
 			h.t.Errorf("Run() error = %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	// Only a hang detector: finishing a large operation takes many seconds
+	// under the race detector on a slow runner.
+	case <-time.After(time.Minute):
 		h.t.Error("dispatcher did not stop")
 	}
 	h.cancel = nil
