@@ -8,6 +8,13 @@
 - **Limitations:** edges inside one task only; no parallelism or conditions; `requires` is not part of fingerprints.
 - **Checks run:** `make check`: pass (`systemd-analyze` skipped on macOS; the provider tests use a fake type, not a real host). Not run: `make vuln`, `make distro-test`, arm64.
 
+## 2026-12-09 — `ci-gate` job as the only required check
+
+- **Changed:** `ci.yml` has a `ci-gate` job that needs `verify`, `security` and `distributions` and fails when one failed or was cancelled; `WORKFLOWS.md` says to require only it.
+- **Why:** the ruleset required push-only jobs (release, image publish, scan, sign) that never report on a pull request, so pull requests waited forever.
+- **Files:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse of `ci.yml`. **Not run:** actionlint, and no run on GitHub yet. The live ruleset still lists the old checks until `protect` is re-run after this merges.
+
 ## 2026-12-09 — Block releases on a cancelled check
 
 - **Changed:** the release job and `publish-image` do not run when a job they need ends as `cancelled`.
