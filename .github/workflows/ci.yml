@@ -145,6 +145,23 @@ jobs:
       - name: Apply each provider twice on each distribution
         run: make distro-test
 
+  # The only check a ruleset requires (.github/WORKFLOWS.md, "Required check").
+  # Jobs that run only on a push (release, image publish) must never be required:
+  # they never report on a pull request. Add a new pull request job to `needs`
+  # in the pull request that adds it. Skipped jobs pass; failed or cancelled ones fail.
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs: [verify, security, distributions]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fail if a needed job failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then exit 1; fi
+
   orchestrate-release:
     name: Evaluate and create semantic release
     # The checks are skipped on a release merge, and a skipped need would skip
