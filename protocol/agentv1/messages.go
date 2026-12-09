@@ -288,6 +288,10 @@ func (c *Command) Validate() error {
 		case timeout <= 0 || timeout > MaxOperationTimeout:
 			return errors.New("operation timeout is out of range")
 		}
+	case CommandCatalogInstall, CommandCatalogRemove:
+		if c.Capability != "" || c.TimeoutMillis != 0 || c.Privileged || c.HostID != "" || len(c.Input) == 0 || len(c.Input) > MaxCommandMessageBytes || !json.Valid(c.Input) {
+			return errors.New("catalog command carries invalid fields")
+		}
 	case CommandOperationCancel, CommandResultAck:
 		if c.Capability != "" || len(c.Input) != 0 || c.TimeoutMillis != 0 || c.Privileged || c.HostID != "" {
 			return errors.New("command carries fields not allowed for its type")
@@ -365,6 +369,16 @@ type Result struct {
 	AcceptedAt      time.Time       `json:"accepted_at"`
 	StartedAt       *time.Time      `json:"started_at,omitempty"`
 	CompletedAt     *time.Time      `json:"completed_at,omitempty"`
+	// CatalogID and CatalogRevision are set on the result of a run the agent
+	// started itself from a catalog (ADR-0015). DroppedResults counts earlier
+	// local results this agent had to discard unreported: a gap.
+	CatalogID       string `json:"catalog_id,omitempty"`
+	CatalogRevision int64  `json:"catalog_revision,omitempty"`
+	DroppedResults  int    `json:"dropped_results,omitempty"`
+	// CatalogSuspended: after this run the agent stops re-applying the
+	// catalog until it is replaced, because runs kept failing or kept
+	// changing the host (ADR-0015 D7).
+	CatalogSuspended bool `json:"catalog_suspended,omitempty"`
 }
 
 func (r *Result) Validate() error {
@@ -382,6 +396,12 @@ func (r *Result) Validate() error {
 		return errors.New("code is invalid")
 	case len(r.Output) > MaxOperationOutput || (len(r.Output) > 0 && !json.Valid(r.Output)):
 		return errors.New("output must be JSON within the size limit")
+	case r.CatalogID != "" && (!ValidIdentifier(r.CatalogID) || r.CatalogRevision < 1):
+		return errors.New("catalog reference is invalid")
+	case r.CatalogID == "" && (r.CatalogRevision != 0 || r.DroppedResults != 0 || r.CatalogSuspended):
+		return errors.New("catalog fields need a catalog ID")
+	case r.DroppedResults < 0:
+		return errors.New("dropped results is invalid")
 	case r.AcceptedAt.IsZero():
 		return errors.New("accepted_at is required")
 	case r.Status.Terminal() && r.CompletedAt == nil:

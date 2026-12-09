@@ -78,6 +78,41 @@ type Operation struct {
 	// refers to secrets, until it is done. A value is never stored.
 	SecretsCommandID string                   `json:"secrets_command_id,omitempty"`
 	SecretBindings   []configv1.SecretBinding `json:"secret_bindings,omitempty"`
+	// CatalogID and CatalogRevision mark a run the agent started from a
+	// catalog (ADR-0015); they are copied to its result.
+	CatalogID       string `json:"catalog_id,omitempty"`
+	CatalogRevision int64  `json:"catalog_revision,omitempty"`
+	// DroppedResults is the gap to report with the result of a catalog run.
+	DroppedResults int `json:"dropped_results,omitempty"`
+}
+
+// Catalog is a stored, controller-signed catalog and the local bookkeeping of
+// its runs (ADR-0015). Every field is omitted from the file while the agent
+// holds no catalog, so an older agent can read the state again.
+type Catalog struct {
+	CatalogID     string    `json:"catalog_id"`
+	AssignmentID  string    `json:"assignment_id"`
+	HostID        string    `json:"host_id"`
+	Revision      int64     `json:"revision"`
+	ExpiresAt     time.Time `json:"expires_at"`
+	TimeoutMillis int64     `json:"timeout_ms"`
+	// Interval and Offset place the runs: slot n starts when
+	// (now + Offset) / Interval = n. Offset is derived from the agent ID so a
+	// fleet does not run at the same instant.
+	IntervalSeconds int64 `json:"interval_seconds"`
+	OffsetSeconds   int64 `json:"offset_seconds"`
+	// Envelope is the signed catalog, forwarded unchanged to the root service.
+	Envelope    []byte    `json:"envelope"`
+	InstalledAt time.Time `json:"installed_at"`
+	// LastSlot is the last slot a run was started for; missed slots are not
+	// made up.
+	LastSlot int64 `json:"last_slot"`
+	// FailedRuns and ChangedRuns count consecutive runs that failed, or that
+	// changed the host. Suspended stops local runs until the catalog is
+	// replaced (ADR-0015 D7).
+	FailedRuns  int  `json:"failed_runs,omitempty"`
+	ChangedRuns int  `json:"changed_runs,omitempty"`
+	Suspended   bool `json:"suspended,omitempty"`
 }
 
 // Document is the persisted state.
@@ -88,6 +123,10 @@ type Document struct {
 	Identity              *Identity             `json:"identity,omitempty"`
 	SeenCommands          map[string]time.Time  `json:"seen_commands"`
 	Operations            map[string]*Operation `json:"operations"`
+	// Catalogs are keyed by assignment ID. DroppedResults counts local results
+	// discarded unreported since the last one that was reported.
+	Catalogs       map[string]*Catalog `json:"catalogs,omitempty"`
+	DroppedResults int                 `json:"dropped_results,omitempty"`
 }
 
 func (d *Document) validate() error {
@@ -99,6 +138,11 @@ func (d *Document) validate() error {
 	}
 	if d.Identity != nil && (!agentv1.ValidIdentifier(d.Identity.AgentID) || !agentv1.ValidIdentifier(d.Identity.HostID) || !agentv1.ValidIdentifier(d.Identity.LeaseID)) {
 		return errors.New("stored identity is malformed")
+	}
+	for id, catalog := range d.Catalogs {
+		if catalog == nil || catalog.AssignmentID != id || !agentv1.ValidIdentifier(id) || !agentv1.ValidIdentifier(catalog.CatalogID) {
+			return errors.New("stored catalog is malformed")
+		}
 	}
 	for id, op := range d.Operations {
 		if op == nil || op.OperationID != id || !agentv1.ValidIdentifier(id) {
@@ -216,6 +260,9 @@ func normalize(doc *Document) {
 	}
 	if doc.Operations == nil {
 		doc.Operations = map[string]*Operation{}
+	}
+	if doc.Catalogs == nil {
+		doc.Catalogs = map[string]*Catalog{}
 	}
 }
 

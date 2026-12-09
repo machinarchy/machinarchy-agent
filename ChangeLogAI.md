@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-09 — Local convergence from signed catalogs (ADR-0015)
+
+- **Added:** `agentv1.Catalog` (kind `catalog`), commands `catalog.install` and `catalog.remove`, result fields `catalog_id`, `catalog_revision`, `dropped_results`, `catalog_suspended`; golden fixtures; state `catalogs` and `dropped_results` (omitted when empty); dispatcher keeps up to 4 catalogs, schedules one run per interval slot at a per-agent offset through the privileged path, suspends after 3 failed or 6 changing runs, bounds unreported local results to 32 and reports a gap; the root executor service opens a catalog envelope itself, refuses it after expiry and records one run per half-interval slot in its replay ledger; opt-in `MACHINARCHY_AGENT_LOCAL_CONVERGENCE_ENABLED`; ADR-0015, `docs/`, `AGENTS.md`, `CHANGELOG.md`.
+- **Files:** `protocol/agentv1/`, `internal/state/`, `internal/dispatch/`, `internal/rootexec/`, `internal/config/`, `internal/app/app.go`, `docs/`, `AGENTS.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Limitations:** expiry uses the host clock; an offline host keeps applying until the catalog expires; no secret items; the controller side (delivery, acknowledging local results, pinning this release) is controller roadmap 71.2; the app wiring is covered by dispatcher and root-service tests, not by an end-to-end test against a gateway.
+- **Checks run:** `make check`: pass (one earlier full run had a failing dispatch test under load that did not reproduce in three later runs; cause not identified). Not run: `make vuln`, `make distro-test`, a real systemd host, an end-to-end run against a gateway.
+
 ## 2026-12-09 — Item dependencies (ADR-0014)
 
 - **Decided (owner, in machinarchy):** ADR-084 accepted with the proposed answers (controller roadmap 56.2); this is its agent side (56.3).

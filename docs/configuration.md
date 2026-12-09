@@ -23,6 +23,7 @@ existing agents must be re-enrolled against the controller's server URL.
 | `MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES` | `65536` | ≤ 262144; larger output gives `output_too_large` |
 | `MACHINARCHY_AGENT_SERVICE_MANAGEMENT_ENABLED` | `false` | Enables `service.status` |
 | `MACHINARCHY_AGENT_SERVICE_CONTROL_ENABLED` | `false` | Additionally enables `service.control` (start, stop, restart) |
+| `MACHINARCHY_AGENT_LOCAL_CONVERGENCE_ENABLED` | `false` | Keeps controller-signed catalogs and re-applies them on a schedule while they are valid (ADR-0015); the host's root-executor allow list still limits what runs |
 | `MACHINARCHY_AGENT_SERVICE_ALLOWLIST` | — | Exact `.service` units, comma-separated (required when service management is on) |
 | `MACHINARCHY_AGENT_SYSTEMCTL_PATH` | `/usr/bin/systemctl` | Absolute path |
 | `MACHINARCHY_AGENT_METRICS_FILE` | — (off) | Prometheus textfile to rewrite, an absolute `*.prom` path (ADR-0004). See [metrics](#metrics). |

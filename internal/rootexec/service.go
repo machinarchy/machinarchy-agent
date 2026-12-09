@@ -83,6 +83,10 @@ type request struct {
 	input                          json.RawMessage
 	timeout                        time.Duration
 	issued, expires                time.Time
+	// ledgerUntil ends the replay-ledger entry; zero means expires. A catalog
+	// run is recorded for its slot only (ADR-0015 D5).
+	ledgerUntil time.Time
+	catalog     bool
 }
 
 // Serve reads one request from conn, acts on it and writes one reply. It does
@@ -132,7 +136,11 @@ func (s *Service) handle(conn *net.UnixConn, reader *bufio.Reader) *agentv1.Exec
 	if err != nil {
 		return s.refusal(task.commandID, agentv1.RefusalUnavailable, "the state directory is not usable")
 	}
-	switch err := ledger.Record(task.commandID, task.expires, s.now()); {
+	until := task.expires
+	if !task.ledgerUntil.IsZero() {
+		until = task.ledgerUntil
+	}
+	switch err := ledger.Record(task.commandID, until, s.now()); {
 	case err == nil:
 	case errors.Is(err, fs.ErrExist):
 		return s.refusal(task.commandID, agentv1.RefusalReplayed, "command ID was already used")
@@ -229,7 +237,10 @@ func (s *Service) verify(envelope []byte) (request, *agentv1.ExecReply) {
 	}
 	var command agentv1.Command
 	var execution agentv1.ExecRequest
+	var catalog agentv1.Catalog
 	switch header.Kind {
+	case agentv1.KindCatalog:
+		err = agentv1.OpenAny(keys, header.Kind, envelope, agentv1.MaxCommandMessageBytes, &catalog)
 	case agentv1.KindCommand:
 		err = agentv1.OpenAny(keys, header.Kind, envelope, agentv1.MaxCommandMessageBytes, &command)
 	case agentv1.KindExecRequest:
@@ -246,12 +257,21 @@ func (s *Service) verify(envelope []byte) (request, *agentv1.ExecReply) {
 		return refuse(agentv1.RefusalInvalidRequest, "the request is not valid")
 	}
 	var privileged bool
-	if header.Kind == agentv1.KindCommand {
+	switch header.Kind {
+	case agentv1.KindCatalog:
+		// A catalog is applied under its own signature and expiry, never a
+		// command's (ADR-0015). One run per slot, whoever asks.
+		commandID, slotEnd := catalog.RunSlot(s.now())
+		out = request{commandID: commandID, hostID: catalog.HostID, operationID: commandID,
+			task: agentv1.TaskConfigApply, input: catalog.Input, timeout: time.Duration(catalog.TimeoutMillis) * time.Millisecond,
+			issued: catalog.IssuedAt, expires: catalog.ExpiresAt, ledgerUntil: slotEnd, catalog: true}
+		privileged = true
+	case agentv1.KindCommand:
 		out = request{commandID: command.CommandID, hostID: command.HostID, operationID: command.OperationID,
 			task: command.Capability, input: command.Input, timeout: time.Duration(command.TimeoutMillis) * time.Millisecond,
 			issued: command.IssuedAt, expires: command.ExpiresAt}
 		privileged = command.Privileged && command.Type == agentv1.CommandOperationRequest
-	} else {
+	default:
 		out = request{commandID: execution.CommandID, hostID: execution.HostID, operationID: execution.OperationID,
 			issued: execution.IssuedAt, expires: execution.ExpiresAt}
 		if launch := execution.Launch; launch != nil && !launch.Detach {
@@ -314,7 +334,8 @@ func (s *Service) checkInput(task request) (taskInput, *agentv1.ExecReply) {
 	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
 		var err error
 		input.config, err = configv1.DecodeTaskInput(task.input, task.task == agentv1.TaskConfigApply)
-		valid = err == nil
+		// A catalog never carries secret bindings: values are not cached.
+		valid = err == nil && (!task.catalog || len(input.config.Secrets) == 0)
 	default:
 		var fields map[string]json.RawMessage
 		valid = agentv1.DecodeStrict(task.input, &fields) == nil && fields != nil && len(fields) == 0

@@ -135,7 +135,8 @@ func (a *Agent) Run(ctx context.Context) error {
 		AgentID: identity.AgentID, Workers: a.cfg.Workers, QueueSize: a.cfg.QueueSize,
 		MaxOperationTimeout: a.cfg.MaxOperationTimeout, MaxOutputBytes: a.cfg.MaxOutputBytes,
 		ShutdownTimeout: a.cfg.ShutdownTimeout, Privileged: forward.Client{},
-		Secrets: &secretSource{agent: a, client: client},
+		Secrets:          &secretSource{agent: a, client: client},
+		LocalConvergence: a.cfg.LocalConvergence, ControllerKeys: a.cfg.ControllerPublicKeys,
 	}, a.logger)
 	if err != nil {
 		return err

@@ -40,6 +40,7 @@ const (
 	EnvServiceManagement       = "MACHINARCHY_AGENT_SERVICE_MANAGEMENT_ENABLED"
 	EnvServiceControl          = "MACHINARCHY_AGENT_SERVICE_CONTROL_ENABLED"
 	EnvServiceAllowlist        = "MACHINARCHY_AGENT_SERVICE_ALLOWLIST"
+	EnvLocalConvergence        = "MACHINARCHY_AGENT_LOCAL_CONVERGENCE_ENABLED"
 	EnvSystemctlPath           = "MACHINARCHY_AGENT_SYSTEMCTL_PATH"
 	EnvMetricsFile             = "MACHINARCHY_AGENT_METRICS_FILE"
 	EnvMetricsInterval         = "MACHINARCHY_AGENT_METRICS_INTERVAL"
@@ -93,15 +94,18 @@ type Config struct {
 	// ControllerPublicKeys are the pinned controller keys: one normally, two
 	// (current and next) during a signing-key rotation.
 	ControllerPublicKeys []ed25519.PublicKey
-	EnrollmentToken      string
-	RequestTimeout       time.Duration
-	ShutdownTimeout      time.Duration
-	Workers              int
-	QueueSize            int
-	MaxOperationTimeout  time.Duration
-	MaxOutputBytes       int
-	ServiceEnabled       bool
-	Services             capabilities.ServiceOptions
+	// LocalConvergence lets the agent keep controller-signed catalogs and
+	// re-apply them on a schedule (ADR-0015). Off by default.
+	LocalConvergence    bool
+	EnrollmentToken     string
+	RequestTimeout      time.Duration
+	ShutdownTimeout     time.Duration
+	Workers             int
+	QueueSize           int
+	MaxOperationTimeout time.Duration
+	MaxOutputBytes      int
+	ServiceEnabled      bool
+	Services            capabilities.ServiceOptions
 	// MetricsFile is the Prometheus textfile to rewrite (ADR-0004); "" turns
 	// metrics off.
 	MetricsFile     string
@@ -176,6 +180,9 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 	if cfg.ServiceEnabled, err = parseBool(EnvServiceManagement, get(EnvServiceManagement, "false")); err != nil {
+		return Config{}, err
+	}
+	if cfg.LocalConvergence, err = parseBool(EnvLocalConvergence, get(EnvLocalConvergence, "false")); err != nil {
 		return Config{}, err
 	}
 	if cfg.Services.ControlEnabled, err = parseBool(EnvServiceControl, get(EnvServiceControl, "false")); err != nil {

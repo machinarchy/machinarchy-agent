@@ -150,3 +150,36 @@ func TestOpenRejectsCorruptState(t *testing.T) {
 		t.Fatal("state with unknown fields accepted")
 	}
 }
+
+func TestCatalogsPersistAndAreAbsentFromAFileWithoutThem(t *testing.T) {
+	store, path := openTemp(t)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An agent that has no catalogs writes none, so an older agent can read it.
+	if bytes.Contains(raw, []byte("catalog")) || bytes.Contains(raw, []byte("dropped_results")) {
+		t.Fatalf("state without catalogs mentions them: %s", raw)
+	}
+	err = store.Update(func(doc *Document) error {
+		doc.Catalogs["asg-1"] = &Catalog{CatalogID: "cat-1", AssignmentID: "asg-1", HostID: "host-1", Revision: 2,
+			ExpiresAt: time.Now().Add(time.Hour), IntervalSeconds: 600, Envelope: []byte("signed")}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.Snapshot().Catalogs["asg-1"]; got == nil || got.Revision != 2 || string(got.Envelope) != "signed" {
+		t.Fatalf("catalog = %+v", got)
+	}
+	if err := store.Update(func(doc *Document) error {
+		doc.Catalogs["other"] = &Catalog{CatalogID: "cat-2", AssignmentID: "asg-1"}
+		return nil
+	}); err == nil {
+		t.Fatal("a catalog under another assignment's key was persisted")
+	}
+}
