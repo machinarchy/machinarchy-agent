@@ -77,8 +77,11 @@ branch; a pre-release never gets `latest`; the CI run of a push is never
 cancelled (only pull request runs are), so a release is not cut off.
 
 **Set up once:** create `beta` and `alpha` from `main`, protect all three
-(required, up-to-date checks `verify`, `security` and both `distributions` jobs, no
-force pushes; release merges rely on them). The `protocol`
+(one required, up-to-date check, `ci-gate`, which needs `verify`, `security` and
+`distributions`; no force pushes; release merges rely on it). Never require a job
+that runs only on a push (release, image publish, scan, sign) or only on some pull
+requests (the image check is path-filtered): it would never report and block every
+pull request. A job added to the pull request checks goes into `needs` of `ci-gate`. The `protocol`
 module is tagged by hand as `protocol/v0.1.0` (the `v*` triggers do not match
 it).
 
