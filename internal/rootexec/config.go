@@ -124,7 +124,7 @@ func (s *Service) configure(conn *net.UnixConn, task request, input configv1.Tas
 		}
 	}
 	output := providers.Run(ctx, s.types, providers.Request{
-		Apply: task.task == agentv1.TaskConfigApply, Input: input, Secrets: secrets,
+		Apply: task.task == agentv1.TaskConfigApply, Input: input, Secrets: secrets, Unpinned: task.catalog,
 		Allowed: func(itemType, key string) bool { return inScope(scope, itemType, key) },
 		// A plan is judged by what an apply may do.
 		Grantable: func(group string) bool { return inScope(grants, configv1.TypeGroup, group) },

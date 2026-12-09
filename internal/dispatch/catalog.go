@@ -45,7 +45,7 @@ func (d *Dispatcher) installCatalog(doc *state.Document, cmd agentv1.Command, no
 		return agentv1.StatusRejected, agentv1.CodeInvalidInput
 	}
 	// Values of secrets are never kept on the host (ADR-0015 D6).
-	if input, err := configv1.DecodeTaskInput(catalog.Input, true); err != nil || len(input.Secrets) > 0 {
+	if input, err := configv1.DecodeCatalogInput(catalog.Input); err != nil || len(input.Secrets) > 0 {
 		return agentv1.StatusRejected, agentv1.CodeCatalogUnusable
 	}
 	existing := doc.Catalogs[catalog.AssignmentID]

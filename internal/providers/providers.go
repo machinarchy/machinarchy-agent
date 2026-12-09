@@ -85,6 +85,10 @@ type Request struct {
 	Grantable func(group string) bool
 	// Secrets are the values that matched the task (configv1.MatchSecrets).
 	Secrets map[configv1.SecretRef][]byte
+	// Unpinned applies items without comparing the observed state to a planned
+	// fingerprint. Only a catalog run sets it: a catalog is an approved desired
+	// state, not a plan of one observed difference (ADR-0015 D9).
+	Unpinned bool
 }
 
 // Run handles the items one at a time, in the order of their requires, and in
@@ -205,7 +209,7 @@ func runItem(ctx context.Context, types Types, request Request, item configv1.Ta
 		result.Status = configv1.StatusUnchanged
 		return result
 	}
-	if !hmac.Equal([]byte(result.Fingerprint), []byte(item.Fingerprint)) {
+	if !request.Unpinned && !hmac.Equal([]byte(result.Fingerprint), []byte(item.Fingerprint)) {
 		return fail(failure(configv1.ClassStalePlan, "the target changed since the plan"))
 	}
 	writing = true

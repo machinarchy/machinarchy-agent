@@ -333,9 +333,14 @@ func (s *Service) checkInput(task request) (taskInput, *agentv1.ExecReply) {
 		valid = agentv1.DecodeStrict(task.input, &input.upgrade) == nil && input.upgrade.Validate() == nil
 	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
 		var err error
-		input.config, err = configv1.DecodeTaskInput(task.input, task.task == agentv1.TaskConfigApply)
-		// A catalog never carries secret bindings: values are not cached.
-		valid = err == nil && (!task.catalog || len(input.config.Secrets) == 0)
+		if task.catalog {
+			// No fingerprints, and no secret bindings: values are not cached.
+			input.config, err = configv1.DecodeCatalogInput(task.input)
+			valid = err == nil && len(input.config.Secrets) == 0
+		} else {
+			input.config, err = configv1.DecodeTaskInput(task.input, task.task == agentv1.TaskConfigApply)
+			valid = err == nil
+		}
 	default:
 		var fields map[string]json.RawMessage
 		valid = agentv1.DecodeStrict(task.input, &fields) == nil && fields != nil && len(fields) == 0

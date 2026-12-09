@@ -505,8 +505,10 @@ controller-signed catalogs and re-applies them on a schedule.
 - **Catalog** (kind `catalog`, body `agentv1.Catalog`): `catalog_id`, `agent_id`,
   `host_id`, `assignment_id`, `revision`, `issued_at`, `expires_at` (at most 24 h
   after `issued_at`), `interval_seconds` (300 to 86400), `timeout_ms` (below the
-  interval) and `input`, a `config.apply` task input with planned fingerprints
-  and no secret bindings. Golden fixture: `protocol/agentv1/testdata/catalog.json`.
+  interval) and `input`, a `config.apply` task input with a fingerprint key, no per-item
+  fingerprints (an item that has one is refused) and no secret bindings. A
+  catalog run is not pinned to an observed state (`stale_plan` does not apply):
+  the signed catalog is the approval of the desired state. Golden fixture: `protocol/agentv1/testdata/catalog.json`.
 - **Commands** `catalog.install` (input: the catalog envelope) and
   `catalog.remove` (input `{"catalog_id": "..."}`), with an `operation_id` as
   any command. Their results use capability `catalog.install` or

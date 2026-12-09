@@ -175,3 +175,17 @@ func TestOrder(t *testing.T) {
 		t.Fatalf("cycle: %v %v", order, cycle)
 	}
 }
+
+func TestDecodeCatalogInput(t *testing.T) {
+	item := `{"id":"motd","type":"file","spec":{}}`
+	if input, err := DecodeCatalogInput([]byte(taskInput(item))); err != nil || len(input.Items) != 1 {
+		t.Fatalf("catalog: %+v, %v", input, err)
+	}
+	planned := `{"id":"motd","type":"file","spec":{},"fingerprint":"sha256:` + strings.Repeat("a", 64) + `"}`
+	if _, err := DecodeCatalogInput([]byte(taskInput(planned))); err == nil {
+		t.Fatal("a catalog item with a fingerprint was accepted")
+	}
+	if _, err := DecodeCatalogInput([]byte(`{"items":[` + item + `]}`)); err == nil {
+		t.Fatal("a catalog without a fingerprint key was accepted")
+	}
+}

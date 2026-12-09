@@ -5,6 +5,13 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Changed
+
+- Catalogs (local convergence) carry no per-item fingerprints, and their runs
+  are not refused as `stale_plan`: a catalog repairs any drift from the approved
+  state, not only the state a plan observed. A catalog with item fingerprints is
+  now refused, so the controller must send catalogs made for this version.
+
 ### Added
 
 - Local convergence (ADR-0015), off by default

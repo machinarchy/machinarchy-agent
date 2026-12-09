@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-09 — Catalogs are not pinned to a fingerprint (ADR-0015 D9)
+
+- **Why:** a catalog held fixed planned fingerprints, so a run could only repair drift that recurred in exactly the planned state; any other drift failed `stale_plan` (found while planning the controller side, machinarchy roadmap 71.2).
+- **Changed:** `configv1.DecodeCatalogInput` (items without fingerprints; one with a fingerprint is refused); `providers.Request.Unpinned`, set by the root service for catalog runs; the dispatcher validates installed catalogs with `DecodeCatalogInput`; tests (`TestDecodeCatalogInput`, `TestCatalogRepairsAnyDriftAndRefusesFingerprints`, helpers); ADR-0015 D9, `docs/protocol.md`, `CHANGELOG.md`.
+- **Files:** `protocol/configv1/tasks.go`, `internal/providers/providers.go`, `internal/rootexec/{config,service}.go`, `internal/dispatch/catalog.go`, tests, docs.
+- **Limitations:** breaking for catalogs made for v0.13.0 (none are issued yet: the controller side is not built).
+- **Checks run:** `make check`: pass. Not run: `make vuln`, a real systemd host, an end-to-end run against a gateway.
+
 ## 2026-12-09 — Local convergence from signed catalogs (ADR-0015)
 
 - **Added:** `agentv1.Catalog` (kind `catalog`), commands `catalog.install` and `catalog.remove`, result fields `catalog_id`, `catalog_revision`, `dropped_results`, `catalog_suspended`; golden fixtures; state `catalogs` and `dropped_results` (omitted when empty); dispatcher keeps up to 4 catalogs, schedules one run per interval slot at a per-agent offset through the privileged path, suspends after 3 failed or 6 changing runs, bounds unreported local results to 32 and reports a gap; the root executor service opens a catalog envelope itself, refuses it after expiry and records one run per half-interval slot in its replay ledger; opt-in `MACHINARCHY_AGENT_LOCAL_CONVERGENCE_ENABLED`; ADR-0015, `docs/`, `AGENTS.md`, `CHANGELOG.md`.

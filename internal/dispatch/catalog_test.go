@@ -38,8 +38,8 @@ func applyInput(secret bool) json.RawMessage {
 		salt := base64.StdEncoding.EncodeToString([]byte("salt-salt-salt-1"))
 		secrets = fmt.Sprintf(`,"secrets":[{"id":"0b6c2a8e-1f4d-4c3a-9a51-7d2e8f90ab12","version":1,"salt":%q,"digest":"sha256:%x"}]`, salt, sha256.Sum256([]byte("x")))
 	}
-	return json.RawMessage(fmt.Sprintf(`{"fingerprintKey":%q,"items":[{"id":"motd","type":"file","spec":{},"fingerprint":"sha256:%s"}]%s}`,
-		key, strings.Repeat("a", 64), secrets))
+	return json.RawMessage(fmt.Sprintf(`{"fingerprintKey":%q,"items":[{"id":"motd","type":"file","spec":{}}]%s}`,
+		key, secrets))
 }
 
 func signedCatalog(t *testing.T, mutate func(*agentv1.Catalog)) []byte {
