@@ -1,0 +1,35 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "nginx-conf",
+      "type": "file",
+      "spec": {
+        "path": "/etc/nginx/nginx.conf",
+        "content": "events {}\n"
+      },
+      "requires": [
+        "nginx-pkg"
+      ]
+    },
+    {
+      "id": "nginx-svc",
+      "type": "service",
+      "spec": {
+        "name": "nginx.service",
+        "state": "running"
+      },
+      "requires": [
+        "nginx-pkg",
+        "nginx-conf"
+      ]
+    },
+    {
+      "id": "nginx-pkg",
+      "type": "package",
+      "spec": {
+        "name": "nginx-pkg"
+      }
+    }
+  ]
+}

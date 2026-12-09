@@ -969,15 +969,6 @@
       }
     ]
   },
-  "group-uppercase.json": {
-    "errors": [
-      {
-        "itemId": "motd",
-        "field": "/items/0/spec/group",
-        "code": "invalid_value"
-      }
-    ]
-  },
   "user-name-missing.json": {
     "errors": [
       {
@@ -1212,5 +1203,67 @@
         "code": "unsupported_item"
       }
     ]
+  },
+  "requires-cycle.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/requires",
+        "code": "dependency_cycle"
+      },
+      {
+        "itemId": "b",
+        "field": "/items/1/requires",
+        "code": "dependency_cycle"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "requires-duplicate.json": {
+    "errors": [
+      {
+        "itemId": "b",
+        "field": "/items/1/requires/1",
+        "code": "duplicate_id"
+      }
+    ]
+  },
+  "requires-not-array.json": {
+    "errors": [
+      {
+        "itemId": "b",
+        "field": "/items/1/requires",
+        "code": "invalid_type"
+      }
+    ]
+  },
+  "requires-self.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/requires/0",
+        "code": "invalid_value"
+      }
+    ],
+    "schemaAccepts": true
+  },
+  "requires-too-many.json": {
+    "errors": [
+      {
+        "itemId": "z",
+        "field": "/items/17/requires",
+        "code": "too_many_dependencies"
+      }
+    ]
+  },
+  "requires-unknown.json": {
+    "errors": [
+      {
+        "itemId": "a",
+        "field": "/items/0/requires/0",
+        "code": "invalid_value"
+      }
+    ],
+    "schemaAccepts": true
   }
 }

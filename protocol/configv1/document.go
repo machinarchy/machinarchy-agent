@@ -87,7 +87,10 @@ func decodeItem(raw json.RawMessage, errs *Errors, pointer string) Item {
 			errs.add(shownID(id), pointer+"/type", CodeInvalidType)
 		}
 	}
-	unknown(fields, errs, shownID(id), pointer, "id", "type", "spec")
+	if raw, present := fields["requires"]; present {
+		item.Requires = decodeRequires(raw, errs, shownID(id), pointer+"/requires")
+	}
+	unknown(fields, errs, shownID(id), pointer, "id", "type", "spec", "requires")
 	return item
 }
 
@@ -157,6 +160,11 @@ func (d *Document) Validate() error {
 			errs.add(id, pointer+"/spec"+refusal.Field, refusal.Code)
 		}
 	}
+	ids, requires := make([]string, len(d.Items)), make([][]string, len(d.Items))
+	for i, item := range d.Items {
+		ids[i], requires[i] = item.ID, item.Requires
+	}
+	checkRequires(ids, requires, &errs)
 	return errs.result()
 }
 

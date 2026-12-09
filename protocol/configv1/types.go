@@ -90,6 +90,9 @@ type Item struct {
 	ID   string          `json:"id"`
 	Type string          `json:"type"`
 	Spec json.RawMessage `json:"spec"`
+	// Requires lists the ids of items of this document that run before this
+	// one and must not have failed (ADR-084).
+	Requires []string `json:"requires,omitempty"`
 }
 
 // FileSpec is the spec of a file item. A nil field was omitted.

@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-09 — Item dependencies (ADR-0014)
+
+- **Decided (owner, in machinarchy):** ADR-084 accepted with the proposed answers (controller roadmap 56.2); this is its agent side (56.3).
+- **Added:** `requires` on `configv1.Item` and `TaskItem` (16 per item, 256 per document or task; unknown target, self, duplicate and cycle refused); `configv1.Order`; status `skipped`, class `dependency_failed` and `blockedBy` on results; `providers.Run` runs in dependency order, skips dependents of a failed, unknown, not-run or skipped item in an apply and reports in input order; JSON Schema, fixtures, ADR-0014 and `docs/protocol.md`.
+- **Files:** `protocol/configv1/`, `internal/providers/`, `docs/`, `AGENTS.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Limitations:** edges inside one task only; no parallelism or conditions; `requires` is not part of fingerprints.
+- **Checks run:** `make check`: pass (`systemd-analyze` skipped on macOS; the provider tests use a fake type, not a real host). Not run: `make vuln`, `make distro-test`, arm64.
+
 ## 2026-12-09 — `ci-gate` job as the only required check
 
 - **Changed:** `ci.yml` has a `ci-gate` job that needs `verify`, `security` and `distributions` and fails when one failed or was cancelled; `WORKFLOWS.md` says to require only it.

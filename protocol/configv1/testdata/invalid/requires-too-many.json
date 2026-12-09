@@ -1,0 +1,150 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "p0",
+      "type": "package",
+      "spec": {
+        "name": "p0"
+      }
+    },
+    {
+      "id": "p1",
+      "type": "package",
+      "spec": {
+        "name": "p1"
+      }
+    },
+    {
+      "id": "p2",
+      "type": "package",
+      "spec": {
+        "name": "p2"
+      }
+    },
+    {
+      "id": "p3",
+      "type": "package",
+      "spec": {
+        "name": "p3"
+      }
+    },
+    {
+      "id": "p4",
+      "type": "package",
+      "spec": {
+        "name": "p4"
+      }
+    },
+    {
+      "id": "p5",
+      "type": "package",
+      "spec": {
+        "name": "p5"
+      }
+    },
+    {
+      "id": "p6",
+      "type": "package",
+      "spec": {
+        "name": "p6"
+      }
+    },
+    {
+      "id": "p7",
+      "type": "package",
+      "spec": {
+        "name": "p7"
+      }
+    },
+    {
+      "id": "p8",
+      "type": "package",
+      "spec": {
+        "name": "p8"
+      }
+    },
+    {
+      "id": "p9",
+      "type": "package",
+      "spec": {
+        "name": "p9"
+      }
+    },
+    {
+      "id": "p10",
+      "type": "package",
+      "spec": {
+        "name": "p10"
+      }
+    },
+    {
+      "id": "p11",
+      "type": "package",
+      "spec": {
+        "name": "p11"
+      }
+    },
+    {
+      "id": "p12",
+      "type": "package",
+      "spec": {
+        "name": "p12"
+      }
+    },
+    {
+      "id": "p13",
+      "type": "package",
+      "spec": {
+        "name": "p13"
+      }
+    },
+    {
+      "id": "p14",
+      "type": "package",
+      "spec": {
+        "name": "p14"
+      }
+    },
+    {
+      "id": "p15",
+      "type": "package",
+      "spec": {
+        "name": "p15"
+      }
+    },
+    {
+      "id": "p16",
+      "type": "package",
+      "spec": {
+        "name": "p16"
+      }
+    },
+    {
+      "id": "z",
+      "type": "package",
+      "spec": {
+        "name": "z"
+      },
+      "requires": [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16"
+      ]
+    }
+  ]
+}

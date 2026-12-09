@@ -1,0 +1,25 @@
+{
+  "apiVersion": "machinarchy.io/config/v1",
+  "items": [
+    {
+      "id": "a",
+      "type": "package",
+      "spec": {
+        "name": "a"
+      },
+      "requires": [
+        "b"
+      ]
+    },
+    {
+      "id": "b",
+      "type": "package",
+      "spec": {
+        "name": "b"
+      },
+      "requires": [
+        "a"
+      ]
+    }
+  ]
+}

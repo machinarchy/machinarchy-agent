@@ -465,8 +465,21 @@ privileged `operation.request` or attached `exec.request`. Input is
 `fingerprint` is required for `config.apply` and refused for `config.observe`.
 A badly shaped input refuses the task (`DecodeTaskInput`); an unknown type or
 invalid spec fails that item only. Output is `configv1.TaskOutput`: one result
-per item, in order, with the statuses, error classes and bounds of the
+per item, in input order, with the statuses, error classes and bounds of the
 controller's item provider contract.
+
+An item may hold `requires`, a list of ids of other items of the same task
+(ADR-0014, machinarchy ADR-084): at most 16 entries and 256 for the task, each
+naming an item of the task, with no self-reference, duplicate or cycle; else the
+task is refused. Items run in a topological order, the earliest in the input
+first among those that are ready, so a task without `requires` runs in input
+order. In `config.apply`, an item whose required item ended `failed`, `unknown`,
+`not_run` or `skipped` is not started: its result has status `skipped`, error
+class `dependency_failed` and `blockedBy`, the ids (at most 16) of the direct
+dependencies that stopped it. A task that is cancelled or timed out leaves every
+unstarted item `not_run`, never `skipped`. `config.observe` never skips. An
+executor older than this field refuses an item that holds it as
+`unsupported_item`.
 
 A task that ran **succeeds** whatever its items report, also when its timeout
 or a stop left items `failed` or `not_run`: the caller reads the items. If the
