@@ -54,6 +54,20 @@ type TaskItem struct {
 // malformed or unexpected fingerprint. Whether a type is known and its spec
 // valid is decided per item by the executor. The error is an Errors.
 func DecodeTaskInput(data []byte, apply bool) (TaskInput, error) {
+	return decodeTaskInput(data, apply)
+}
+
+// DecodeCatalogInput reads the input of a catalog (agentv1.Catalog): the shape
+// of a config.apply input whose items carry no fingerprint, which is refused.
+// A catalog states what the host should be, not the state a plan observed, so
+// the executor does not pin a run to an observed state (ADR-0015 D9).
+func DecodeCatalogInput(data []byte) (TaskInput, error) {
+	return decodeTaskInput(data, false)
+}
+
+// decodeTaskInput decodes the input; apply says whether each item must carry
+// the planned fingerprint (true) or must not (false).
+func decodeTaskInput(data []byte, apply bool) (TaskInput, error) {
 	var errs Errors
 	var input TaskInput
 	if code := check(data, MaxDepth); code != "" {

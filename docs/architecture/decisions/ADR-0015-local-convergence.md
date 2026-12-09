@@ -18,7 +18,7 @@ controller decides, approves and signs; the agent never decides what to apply.
 2. **A catalog is its own signed object** (`agentv1.Catalog`, kind `catalog`):
    catalog ID, agent, host, assignment, revision, validity window of at most 24
    hours, interval (5 minutes to 24 hours), per-run timeout and a `config.apply`
-   input with planned fingerprints. It is delivered inside a `catalog.install`
+   input without fingerprints (D9). It is delivered inside a `catalog.install`
    command and replaced by one of the same assignment with a higher revision.
    `catalog.remove` forgets one. The agent keeps at most 4, and only when the
    signature, agent, host and window check out.
@@ -48,6 +48,18 @@ controller decides, approves and signs; the agent never decides what to apply.
 8. **Rebinding and revocation.** A catalog of another host is forgotten.
    Revocation, a newer revision and removal reach the agent at its next contact;
    while offline, expiry is the only bound.
+
+9. **No fingerprints in a catalog (amends D2, 2026-12-09).** A planned
+   fingerprint is a keyed hash of the state a plan observed, and an apply with
+   one refuses with `stale_plan` when the host differs. A catalog carries fixed
+   input, so with fingerprints it could only repair drift that recurs in
+   exactly the planned state and every other drift would fail. A catalog is the
+   approval of a desired state, signed and short-lived, so catalog items carry
+   no fingerprint (an item that has one is refused; `configv1.DecodeCatalogInput`)
+   and the executor applies them unpinned (`providers.Request.Unpinned`). The
+   fingerprint key stays, for the fingerprints that results report. Pushed
+   applies keep their fingerprints. A catalog made for agent v0.13.0, which
+   requires fingerprints, is refused by this version and the reverse.
 
 ## Consequences
 
