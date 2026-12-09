@@ -26,6 +26,10 @@ const (
 	// CodeFieldNotAllowed is a known field that this item may not set.
 	CodeFieldNotAllowed Code = "field_not_allowed"
 	CodeDuplicateID     Code = "duplicate_id"
+	// CodeTooManyDependencies is a requires list or a document over its bound.
+	CodeTooManyDependencies Code = "too_many_dependencies"
+	// CodeDependencyCycle marks an item on a cycle of requires.
+	CodeDependencyCycle Code = "dependency_cycle"
 )
 
 // FieldError is one refusal. Field is a JSON pointer; ItemID is empty outside

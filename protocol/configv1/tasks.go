@@ -42,6 +42,9 @@ type TaskItem struct {
 	Type        string          `json:"type"`
 	Spec        json.RawMessage `json:"spec"`
 	Fingerprint string          `json:"fingerprint,omitempty"`
+	// Requires lists the ids of items of this task that run before this one.
+	// It holds no id of an item the task leaves out (ADR-084 §6).
+	Requires []string `json:"requires,omitempty"`
 }
 
 // DecodeTaskInput reads the input of config.apply (apply true) or
@@ -81,6 +84,11 @@ func DecodeTaskInput(data []byte, apply bool) (TaskInput, error) {
 		for i, raw := range items {
 			input.Items = append(input.Items, decodeTaskItem(raw, apply, seen, &errs, itemPointer(i)))
 		}
+		ids, requires := make([]string, len(input.Items)), make([][]string, len(input.Items))
+		for i, item := range input.Items {
+			ids[i], requires[i] = item.ID, item.Requires
+		}
+		checkRequires(ids, requires, &errs)
 	}
 	if len(errs) > 0 {
 		return TaskInput{}, errs
@@ -110,7 +118,10 @@ func decodeTaskItem(raw json.RawMessage, apply bool, seen map[string]bool, errs 
 	if _, isObject := object(item.Spec); !isObject {
 		errs.add(id, pointer+"/spec", CodeInvalidType)
 	}
-	known := []string{"id", "type", "spec"}
+	known := []string{"id", "type", "spec", "requires"}
+	if raw, present := fields["requires"]; present {
+		item.Requires = decodeRequires(raw, errs, id, pointer+"/requires")
+	}
 	if apply {
 		known = append(known, "fingerprint")
 		if item.Fingerprint, _ = text(fields["fingerprint"]); !fingerprintPattern.MatchString(item.Fingerprint) {
@@ -125,7 +136,7 @@ func decodeTaskItem(raw json.RawMessage, apply bool, seen map[string]bool, errs 
 type Status string
 
 // Item statuses. Compliant and drifted come from config.observe, unchanged,
-// changed and unknown from config.apply.
+// changed, unknown and skipped from config.apply.
 const (
 	StatusCompliant Status = "compliant"
 	StatusDrifted   Status = "drifted"
@@ -134,6 +145,9 @@ const (
 	StatusFailed    Status = "failed"
 	StatusNotRun    Status = "not_run"
 	StatusUnknown   Status = "unknown"
+	// StatusSkipped is an apply item that was not started because a required
+	// item did not end unchanged or changed (ADR-084 §5).
+	StatusSkipped Status = "skipped"
 )
 
 // ErrorClass says why an item failed. The set is closed: adding one is a
@@ -157,6 +171,8 @@ const (
 	ClassTimedOut              ErrorClass = "timed_out"
 	ClassCancelled             ErrorClass = "cancelled"
 	ClassInternal              ErrorClass = "internal"
+	// ClassDependencyFailed is the class of a skipped item.
+	ClassDependencyFailed ErrorClass = "dependency_failed"
 )
 
 // Change is one differing property. From and To are set for metadata only:
@@ -182,6 +198,9 @@ type ItemResult struct {
 	Changes     []Change   `json:"changes,omitempty"`
 	Fingerprint string     `json:"fingerprint,omitempty"`
 	Error       *ItemError `json:"error,omitempty"`
+	// BlockedBy lists the direct dependencies that stopped a skipped item, at
+	// most MaxBlockedBy.
+	BlockedBy []string `json:"blockedBy,omitempty"`
 	// HostMayHaveChanged: something may have been written.
 	HostMayHaveChanged bool `json:"hostMayHaveChanged"`
 	// Truncated: changes or the message were cut or dropped.

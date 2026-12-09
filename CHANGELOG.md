@@ -7,6 +7,9 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- Item dependencies (ADR-0014): an item may list `requires`; items run in that
+  order and an item whose requirement failed is reported `skipped` with the
+  items that blocked it. Needs a controller that supports it.
 - The `user` and `group` item types (ADR-0013): create, change and remove local
   accounts, without passwords, SSH keys or home directories. Allow them per host
   and name, for example `config.apply user app`; a group a user item gives or

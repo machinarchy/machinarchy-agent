@@ -87,15 +87,56 @@ type Request struct {
 	Secrets map[configv1.SecretRef][]byte
 }
 
-// Run handles the items one at a time, in order. A failed item does not stop
-// the others, and every item has exactly one result.
+// Run handles the items one at a time, in the order of their requires, and in
+// document order where none applies (machinarchy ADR-084). A failed item does
+// not stop the others; in an apply, only the items that require it, directly
+// or not, are skipped. Every item has exactly one result, in input order.
 func Run(ctx context.Context, types Types, request Request) configv1.TaskOutput {
-	output := configv1.TaskOutput{Items: make([]configv1.ItemResult, 0, len(request.Input.Items))}
-	for _, item := range request.Input.Items {
-		output.Items = append(output.Items, runItem(ctx, types, request, item))
+	items := request.Input.Items
+	output := configv1.TaskOutput{Items: make([]configv1.ItemResult, len(items))}
+	ids, requires := make([]string, len(items)), make([][]string, len(items))
+	for i, item := range items {
+		ids[i], requires[i] = item.ID, item.Requires
+	}
+	order, cycle := configv1.Order(ids, requires)
+	if len(cycle) > 0 {
+		// DecodeTaskInput refuses a cycle; this keeps one result per item.
+		for i, item := range items {
+			output.Items[i] = configv1.ItemResult{ID: item.ID, Type: item.Type, Status: configv1.StatusFailed,
+				Error: describe(failure(configv1.ClassInvalidSpec, "the items require each other in a cycle"))}
+		}
+		return output
+	}
+	index := map[string]int{}
+	for i, id := range ids {
+		index[id] = i
+	}
+	for _, i := range order {
+		if request.Apply && ctx.Err() == nil {
+			if blocked := blockedBy(items[i], index, output.Items); len(blocked) > 0 {
+				output.Items[i] = configv1.ItemResult{ID: items[i].ID, Type: items[i].Type, Status: configv1.StatusSkipped,
+					BlockedBy: blocked, Error: &configv1.ItemError{Class: configv1.ClassDependencyFailed, Message: "a required item did not complete"}}
+				continue
+			}
+		}
+		output.Items[i] = runItem(ctx, types, request, items[i])
 	}
 	output.Bound()
 	return output
+}
+
+// blockedBy returns the direct dependencies of item that stopped it: those that
+// ended failed, unknown, not_run or skipped. A task that leaves a dependency
+// out is refused when decoded, so every one has a result.
+func blockedBy(item configv1.TaskItem, index map[string]int, results []configv1.ItemResult) []string {
+	var blocked []string
+	for _, id := range item.Requires {
+		switch results[index[id]].Status {
+		case configv1.StatusFailed, configv1.StatusUnknown, configv1.StatusNotRun, configv1.StatusSkipped:
+			blocked = append(blocked, id)
+		}
+	}
+	return blocked
 }
 
 func runItem(ctx context.Context, types Types, request Request, item configv1.TaskItem) (result configv1.ItemResult) {

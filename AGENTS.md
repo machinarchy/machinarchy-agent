@@ -23,7 +23,7 @@ resident agent must refuse `exec.run`. The **root executor service**
 (ADR-0007) offers only `system.facts`, `executor.probe`, `executor.upgrade`,
 attached `exec.run` (from ephemeral mode) and `config.observe` / `config.apply`
 with the `file`, `directory`, `package`, `service`, `user` and `group` item
-types (ADR-0008, ADR-0010, ADR-0011, ADR-0012, ADR-0013), each only when in the host's allow list. The resident agent runs none of these as root itself and never forwards
+types (ADR-0008, ADR-0010, ADR-0011, ADR-0012, ADR-0013; dependencies between items, ADR-0014), each only when in the host's allow list. The resident agent runs none of these as root itself and never forwards
 `exec.run`. Shell, script or any other command
 execution, package management beyond installing and removing one named package,
 file management beyond those two types, service control beyond what ADR-0012
