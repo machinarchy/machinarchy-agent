@@ -240,3 +240,16 @@ func TestControllerKeysForRotation(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalConvergenceIsOffUnlessEnabled(t *testing.T) {
+	cfg, err := Load(devEnv(nil))
+	if err != nil || cfg.LocalConvergence {
+		t.Fatalf("default: %v, %v", cfg.LocalConvergence, err)
+	}
+	if cfg, err = Load(devEnv(map[string]string{EnvLocalConvergence: "true"})); err != nil || !cfg.LocalConvergence {
+		t.Fatalf("enabled: %v, %v", cfg.LocalConvergence, err)
+	}
+	if _, err = Load(devEnv(map[string]string{EnvLocalConvergence: "maybe"})); err == nil {
+		t.Fatal("a malformed value was accepted")
+	}
+}

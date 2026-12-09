@@ -7,6 +7,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- Local convergence (ADR-0015), off by default
+  (`MACHINARCHY_AGENT_LOCAL_CONVERGENCE_ENABLED`): the agent keeps a
+  controller-signed catalog of an approved assignment and re-applies it on a
+  schedule until the catalog expires (at most 24 hours), suspends it after
+  repeated failure or flapping, and reports its runs with catalog and revision.
+  Needs a controller that supports it.
 - Item dependencies (ADR-0014): an item may list `requires`; items run in that
   order and an item whose requirement failed is reported `skipped` with the
   items that blocked it. Needs a controller that supports it.

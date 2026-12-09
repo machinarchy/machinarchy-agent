@@ -27,7 +27,7 @@ types (ADR-0008, ADR-0010, ADR-0011, ADR-0012, ADR-0013; dependencies between it
 `exec.run`. Shell, script or any other command
 execution, package management beyond installing and removing one named package,
 file management beyond those two types, service control beyond what ADR-0012
-allows, account management beyond what ADR-0013 allows, firewall, network or Kubernetes
+allows, account management beyond what ADR-0013 allows, local scheduled convergence beyond what ADR-0015 allows (opt-in, signed catalogs, no secrets), firewall, network or Kubernetes
 features need an explicit product decision recorded as an ADR.
 
 ## Package layout

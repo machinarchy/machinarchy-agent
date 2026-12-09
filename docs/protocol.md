@@ -497,6 +497,31 @@ that gets no turn within its timeout reports its items `not_run`. The resident
 agent rejects a command with `queue_full` when its unfinished privileged
 commands would exceed 8 MiB.
 
+## Catalogs and local convergence (ADR-0015)
+
+An agent started with `MACHINARCHY_AGENT_LOCAL_CONVERGENCE_ENABLED=true` keeps
+controller-signed catalogs and re-applies them on a schedule.
+
+- **Catalog** (kind `catalog`, body `agentv1.Catalog`): `catalog_id`, `agent_id`,
+  `host_id`, `assignment_id`, `revision`, `issued_at`, `expires_at` (at most 24 h
+  after `issued_at`), `interval_seconds` (300 to 86400), `timeout_ms` (below the
+  interval) and `input`, a `config.apply` task input with planned fingerprints
+  and no secret bindings. Golden fixture: `protocol/agentv1/testdata/catalog.json`.
+- **Commands** `catalog.install` (input: the catalog envelope) and
+  `catalog.remove` (input `{"catalog_id": "..."}`), with an `operation_id` as
+  any command. Their results use capability `catalog.install` or
+  `catalog.remove`. Codes: `local_convergence_disabled`, `catalog_stale` (equal
+  or older revision of the assignment is held), `catalog_unusable`,
+  `queue_full` (4 catalogs held), `expired_before_execution`, `invalid_input`.
+- **Runs** are privileged `config.apply` requests whose envelope is the catalog.
+  The root executor service verifies it with the host's trusted keys, refuses it
+  after `expires_at`, and records one run per catalog and half-interval slot.
+- **Results** of a run the agent started carry `catalog_id` and
+  `catalog_revision`, and when relevant `dropped_results` (a gap) and
+  `catalog_suspended`. They are republished until acknowledged; deduplicate by
+  `operation_id`, which the controller has not issued: acknowledge it with
+  `result.ack` all the same.
+
 ## Secret values
 
 Machinarchy ADR-079 §3, ADR-0009. A signed task input never holds a value. It

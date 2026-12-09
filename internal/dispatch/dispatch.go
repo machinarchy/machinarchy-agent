@@ -12,6 +12,7 @@ package dispatch
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,6 +50,12 @@ type Options struct {
 	Privileged Forwarder
 	// Secrets fetches secret values; nil delivers none.
 	Secrets SecretSource
+	// LocalConvergence lets the agent keep and run catalogs (ADR-0015). It is
+	// off by default. ControllerKeys verify the catalogs it is sent.
+	LocalConvergence bool
+	ControllerKeys   []ed25519.PublicKey
+	// ScheduleTick is how often due catalog runs are looked for.
+	ScheduleTick time.Duration
 }
 
 // Dispatcher runs operations. Create with New and drive with Run.
@@ -91,6 +98,9 @@ func New(store *state.Store, registry *capabilities.Registry, publisher Publishe
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.ScheduleTick <= 0 {
+		opts.ScheduleTick = 30 * time.Second
+	}
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -126,10 +136,21 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 		d.outbox(outboxCtx)
 	}()
 
+	scheduleCtx, stopSchedule := context.WithCancel(context.WithoutCancel(ctx))
+	scheduleDone := make(chan struct{})
+	go func() {
+		defer close(scheduleDone)
+		if d.opts.LocalConvergence {
+			d.scheduler(scheduleCtx)
+		}
+	}()
+
 	d.setAccepting(true)
 	close(d.ready)
 	<-ctx.Done()
 	d.setAccepting(false)
+	stopSchedule()
+	<-scheduleDone
 	close(stopWorkers)
 
 	// Give running operations the shutdown budget, then cancel them. Their
@@ -271,6 +292,22 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 			enqueue = op.OperationID
 			notice = &agentv1.Result{ProtocolVersion: agentv1.ProtocolVersion, AgentID: d.opts.AgentID, OperationID: op.OperationID,
 				Capability: op.Capability, Status: agentv1.StatusAccepted, AcceptedAt: now}
+		case agentv1.CommandCatalogInstall, agentv1.CommandCatalogRemove:
+			if op != nil {
+				return nil // redelivered
+			}
+			op = &state.Operation{OperationID: cmd.OperationID, Phase: state.PhaseQueued, AcceptedAt: now, ExpiresAt: cmd.ExpiresAt}
+			doc.Operations[op.OperationID] = op
+			var status agentv1.OperationStatus
+			var code string
+			if cmd.Type == agentv1.CommandCatalogInstall {
+				op.Capability = agentv1.CapabilityCatalogInstall
+				status, code = d.installCatalog(doc, cmd, now)
+			} else {
+				op.Capability = agentv1.CapabilityCatalogRemove
+				status, code = d.removeCatalog(doc, cmd, now)
+			}
+			d.finish(op, status, code, nil, now)
 		case agentv1.CommandOperationCancel:
 			if op == nil || op.Phase == state.PhaseDone {
 				return nil
@@ -337,6 +374,7 @@ func (d *Dispatcher) finish(op *state.Operation, status agentv1.OperationStatus,
 		ProtocolVersion: agentv1.ProtocolVersion, AgentID: d.opts.AgentID, OperationID: op.OperationID,
 		Capability: op.Capability, Status: status, Code: code, Output: output,
 		AcceptedAt: op.AcceptedAt, StartedAt: op.StartedAt, CompletedAt: &completed,
+		CatalogID: op.CatalogID, CatalogRevision: op.CatalogRevision, DroppedResults: op.DroppedResults,
 	}
 }
 
@@ -434,6 +472,9 @@ func (d *Dispatcher) complete(id string, status agentv1.OperationStatus, code st
 	if err := d.store.Update(func(doc *state.Document) error {
 		if current := doc.Operations[id]; current != nil && current.Phase == state.PhaseRunning {
 			d.finish(current, status, code, output, d.opts.Now().UTC())
+			if current.CatalogID != "" {
+				d.noteLocalRun(doc, current)
+			}
 		}
 		return nil
 	}); err != nil {
@@ -490,5 +531,33 @@ func (d *Dispatcher) publishPending(ctx context.Context) {
 			}
 			return
 		}
+	}
+}
+
+// scheduler starts the catalog runs that are due, every ScheduleTick.
+func (d *Dispatcher) scheduler(ctx context.Context) {
+	ticker := time.NewTicker(d.opts.ScheduleTick)
+	defer ticker.Stop()
+	for {
+		d.runDue()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (d *Dispatcher) runDue() {
+	due, err := d.scheduleLocal(d.opts.Now().UTC())
+	if err != nil {
+		d.logger.Error("cannot schedule catalog runs", "error", err)
+		return
+	}
+	for _, id := range due {
+		d.queue <- id // capacity is guaranteed by the pending() check in scheduleLocal
+	}
+	if len(due) > 0 {
+		d.notifyOutbox()
 	}
 }

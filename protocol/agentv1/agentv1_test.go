@@ -228,6 +228,21 @@ func TestGoldenWireFormat(t *testing.T) {
 			input, err := SealExec(controller, samplePrivilegedExecRequest())
 			return bytes.TrimSuffix(input, []byte("\n")), err
 		},
+		"catalog.json": func() ([]byte, error) { return Seal(controller, KindCatalog, sampleCatalog()) },
+		"catalog_install_command.json": func() ([]byte, error) {
+			envelope, err := Seal(controller, KindCatalog, sampleCatalog())
+			if err != nil {
+				return nil, err
+			}
+			command := *sampleCommand()
+			command.Type, command.Capability, command.TimeoutMillis, command.Input = CommandCatalogInstall, "", 0, envelope
+			return Seal(controller, KindCommand, &command)
+		},
+		"catalog_result.json": func() ([]byte, error) {
+			return Seal(agent, KindResult, &Result{ProtocolVersion: 1, AgentID: "agent-1", OperationID: "local-cat-1-s7",
+				Capability: TaskConfigApply, Status: StatusSucceeded, AcceptedAt: fixedTime, StartedAt: &fixedTime, CompletedAt: &completed,
+				CatalogID: "cat-1", CatalogRevision: 3, DroppedResults: 2})
+		},
 		"secrets_request.json": func() ([]byte, error) {
 			return Seal(agent, KindSecretsRequest, &SecretsRequest{ProtocolVersion: 1, RequestID: "req-3", AgentID: "agent-1",
 				LeaseID: "lease-1", CommandID: "cmd-1", SentAt: fixedTime})
