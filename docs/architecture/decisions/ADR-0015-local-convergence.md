@@ -35,7 +35,9 @@ controller decides, approves and signs; the agent never decides what to apply.
    offset derived from its ID so a fleet does not run at once. Missed intervals
    are not made up. The root service records the run in its replay ledger by
    catalog ID and half-interval slot, so a caller that is not the scheduler gets
-   at most two runs per interval.
+   at most two runs per interval. The scheduler itself never starts a run in the
+   half-interval slot of the previous one (after installing a catalog, or after
+   a late run); it waits for the next slot.
 6. **Results carry catalog and revision** (`catalog_id`, `catalog_revision` on
    `Result`, operation ID `local-<hash>-<slot>`). They use the existing outbox,
    republished until acknowledged, so the controller deduplicates by operation

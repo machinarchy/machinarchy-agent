@@ -1,5 +1,20 @@
 # AI Change Log
 
+## 2026-12-14 — Go 1.27.5 and golang.org/x/net 0.64.0
+
+- **Why:** CI `govulncheck` failed on GO-2026-7052, GO-2026-7051 and GO-2026-7038 (standard library and `x/net`).
+- **Changed:** `go.mod` requires `go 1.27.5` (toolchain line dropped), `x/net` 0.64.0, builder image `golang:1.27.5-bookworm` by digest, README. `protocol/go.mod` stays at `go 1.27.0`.
+- **Files:** `go.mod`, `go.sum`, `Dockerfile`, `README.md`, `CHANGELOG.md`.
+- **Checks run:** `make check` passes; `GOTOOLCHAIN=go1.27.5 make vuln` passes. The Docker image builds.
+
+## 2026-12-14 — Local runs no longer collide in the replay window (ADR-0015 D5)
+
+- **Why:** a new catalog runs at once and again at its offset slot (a late run does the same). When both fell in one half-interval replay slot, the root service refused the second as `replayed`, which counted as a failed run and skipped an interval (found by the controller's local-convergence e2e).
+- **Changed:** the scheduler waits for the next replay slot; the last run time per catalog is kept in memory, so the strictly decoded state file is unchanged and an older agent can still read it. Test `TestRunsNeverShareAReplayWindow`; ADR-0015, `CHANGELOG.md`.
+- **Files:** `internal/dispatch/{dispatch,catalog,catalog_test}.go`, ADR-0015, `CHANGELOG.md`.
+- **Limitations:** after an agent restart, one run can still be refused.
+- **Checks run:** `make check` passes (`systemd-analyze` unavailable, so unit verification was skipped). The new test fails without the change. Not run: `make vuln`, a real systemd host.
+
 ## 2026-12-09 — Catalogs are not pinned to a fingerprint (ADR-0015 D9)
 
 - **Why:** a catalog held fixed planned fingerprints, so a run could only repair drift that recurred in exactly the planned state; any other drift failed `stale_plan` (found while planning the controller side, machinarchy roadmap 71.2).
