@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-14 — Go 1.27.5 and golang.org/x/net 0.64.0
+
+- **Why:** CI `govulncheck` failed on GO-2026-7052, GO-2026-7051 and GO-2026-7038 (standard library and `x/net`).
+- **Changed:** `go.mod` requires `go 1.27.5` (toolchain line dropped), `x/net` 0.64.0, builder image `golang:1.27.5-bookworm` by digest, README. `protocol/go.mod` stays at `go 1.27.0`.
+- **Files:** `go.mod`, `go.sum`, `Dockerfile`, `README.md`, `CHANGELOG.md`.
+- **Checks run:** `make check` passes; `GOTOOLCHAIN=go1.27.5 make vuln` passes. The Docker image builds.
+
 ## 2026-12-14 — Local runs no longer collide in the replay window (ADR-0015 D5)
 
 - **Why:** a new catalog runs at once and again at its offset slot (a late run does the same). When both fell in one half-interval replay slot, the root service refused the second as `replayed`, which counted as a failed run and skipped an interval (found by the controller's local-convergence e2e).

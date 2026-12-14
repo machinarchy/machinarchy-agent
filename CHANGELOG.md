@@ -7,6 +7,8 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix GO-2026-7052,
+  GO-2026-7051 and GO-2026-7038.
 - Local convergence no longer starts two runs of a catalog within one replay
   window of the root executor service. The second was refused as `replayed` and
   counted as a failed run, which delayed the next one by an interval.
