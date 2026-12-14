@@ -403,3 +403,25 @@ func TestUnreportedLocalResultsAreBoundedAndTheGapIsReported(t *testing.T) {
 		t.Fatalf("%d local operations kept, largest reported gap %d", local, dropped)
 	}
 }
+
+// The root service runs a catalog once per half interval (its replay window),
+// and refuses a second run in it. A run that would fall there waits.
+func TestRunsNeverShareAReplayWindow(t *testing.T) {
+	c := newConvergence(t, true)
+	c.install(signedCatalog(t, nil))
+	held := c.doc().Catalogs["asg-1"]
+	interval, offset := held.IntervalSeconds, held.OffsetSeconds
+	width := interval / 2
+	// The next start of a slot that is not also the start of a window.
+	now := c.clock.Now().Unix()
+	boundary := ((now+offset)/interval+1)*interval - offset
+	for boundary%width == 0 {
+		boundary += interval
+	}
+	c.clock.Advance(time.Duration(boundary-1-now) * time.Second)
+	c.runs(1)
+	c.clock.Advance(time.Second) // the next slot, in the same window
+	c.runs(1)
+	c.clock.Advance(time.Duration(width-boundary%width) * time.Second)
+	c.runs(2) // the slot is run late, not lost
+}

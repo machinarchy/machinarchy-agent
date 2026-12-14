@@ -81,7 +81,7 @@ make docker-build   # digest-pinned bases, non-root (10001), HEALTHCHECK
 bin/machinarchy-agent --version
 ```
 
-Requires Go 1.27 (pinned toolchain `go1.27.4`).
+Requires Go 1.27.5 or newer.
 
 ## Test
 

@@ -113,6 +113,7 @@ func (d *Dispatcher) scheduleLocal(now time.Time) ([]string, error) {
 	var due []string
 	err := d.store.Update(func(doc *state.Document) error {
 		due = due[:0]
+		d.forgetLastRuns(doc)
 		for id, catalog := range doc.Catalogs {
 			if doc.Identity == nil || catalog.HostID != doc.Identity.HostID || !catalog.ExpiresAt.After(now) {
 				d.cancelQueuedRuns(doc, catalog.CatalogID, now)
@@ -124,6 +125,9 @@ func (d *Dispatcher) scheduleLocal(now time.Time) ([]string, error) {
 			// A failed run delays the next ones, run by run.
 			if catalog.Suspended || slot < catalog.LastSlot+1+int64(catalog.FailedRuns) {
 				continue
+			}
+			if last, ran := d.lastRuns[catalog.CatalogID]; ran && replayWindow(catalog, last) == replayWindow(catalog, now) {
+				continue // the root service would refuse it; a later tick runs it
 			}
 			if pending(doc) >= cap(d.queue) {
 				continue // try again at the next tick
@@ -138,11 +142,32 @@ func (d *Dispatcher) scheduleLocal(now time.Time) ([]string, error) {
 			doc.DroppedResults = 0
 			doc.Operations[op.OperationID] = op
 			catalog.LastSlot = slot
+			d.lastRuns[catalog.CatalogID] = now
 			due = append(due, op.OperationID)
 		}
 		return nil
 	})
 	return due, err
+}
+
+// forgetLastRuns drops the run times of catalogs no longer held.
+func (d *Dispatcher) forgetLastRuns(doc *state.Document) {
+	held := make(map[string]bool, len(doc.Catalogs))
+	for _, catalog := range doc.Catalogs {
+		held[catalog.CatalogID] = true
+	}
+	for id := range d.lastRuns {
+		if !held[id] {
+			delete(d.lastRuns, id)
+		}
+	}
+}
+
+// replayWindow names the window of the root service's replay ledger that t
+// falls in: the service runs a catalog once per window (ADR-0015 D5).
+func replayWindow(catalog *state.Catalog, t time.Time) string {
+	id, _ := (&agentv1.Catalog{CatalogID: catalog.CatalogID, IntervalSeconds: catalog.IntervalSeconds}).RunSlot(t)
+	return id
 }
 
 // makeRoomForResult drops the oldest unreported local result when the buffer
@@ -186,6 +211,11 @@ func (d *Dispatcher) noteLocalRun(doc *state.Document, op *state.Operation) {
 	}
 	if catalog == nil || op.Result == nil {
 		return // replaced or removed meanwhile
+	}
+	// A run that waited in the queue reached the root service after it was
+	// scheduled.
+	if op.StartedAt != nil {
+		d.lastRuns[catalog.CatalogID] = *op.StartedAt
 	}
 	failed, changed := op.Result.Status != agentv1.StatusSucceeded, false
 	if !failed {
