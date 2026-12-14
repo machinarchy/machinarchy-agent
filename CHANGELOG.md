@@ -5,6 +5,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Fixed
+
+- Local convergence no longer starts two runs of a catalog within one replay
+  window of the root executor service. The second was refused as `replayed` and
+  counted as a failed run, which delayed the next one by an interval.
+
 ### Changed
 
 - Catalogs (local convergence) carry no per-item fingerprints, and their runs

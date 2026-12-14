@@ -73,6 +73,11 @@ type Dispatcher struct {
 	mu        sync.Mutex
 	accepting bool
 	running   map[string]*execution
+
+	// lastRuns is when each catalog last ran, by catalog ID. It is read and
+	// written only inside store.Update, which serialises its callers. It is not
+	// persisted: after a restart one run may be refused as replayed.
+	lastRuns map[string]time.Time
 }
 
 type execution struct {
@@ -108,7 +113,7 @@ func New(store *state.Store, registry *capabilities.Registry, publisher Publishe
 		opts: opts, store: store, registry: registry, publisher: publisher,
 		logger: logger.With("component", "dispatch"),
 		queue:  make(chan string, opts.QueueSize), wake: make(chan struct{}, 1), ready: make(chan struct{}),
-		running: map[string]*execution{},
+		running: map[string]*execution{}, lastRuns: map[string]time.Time{},
 	}, nil
 }
 
