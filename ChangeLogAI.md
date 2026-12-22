@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — CI skips untested pull requests; grouped Dependabot updates
+
+- **Why:** match the controller's CI where it saves work here.
+- **Changed:** a `changes` job skips `verify`, `security` and `distributions` on pull requests that change only untested files; `ci-gate` needs it. Dependabot opens one pull request per ecosystem for minor and patch updates.
+- **Files:** `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** the detection script against sample file lists; YAML parse of both files. Not run on GitHub; `make check` not run (no code change).
+
 ## 2026-12-22 — Roadmap moved to `.plan/PLAN.md`
 
 - **Why:** the same AI workflow layout as the controller repository.

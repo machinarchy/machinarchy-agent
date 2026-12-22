@@ -2,13 +2,23 @@
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), `distributions` (`make distro-test` on amd64 and arm64: each provider applied twice on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; image digests are bumped by hand in `scripts/test-distributions.sh`), then `orchestrate-release` on the three branches and `publish-image` (every `main` push; a release on `beta`/`alpha`). A push whose commit is `chore(<branch>): release …` skips the checks (the release pull request ran them) and only releases |
+| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), `distributions` (`make distro-test` on amd64 and arm64: each provider applied twice on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; image digests are bumped by hand in `scripts/test-distributions.sh`), then `orchestrate-release` on the three branches and `publish-image` (every `main` push; a release on `beta`/`alpha`). A push whose commit is `chore(<branch>): release …` skips the checks (the release pull request ran them) and only releases. A pull request that changes only untested files skips them too (see "Skipped pull requests") |
 | `release.yml` | called by `ci.yml` after the checks pass, or directly on a release merge | Release Please for the branch's channel; on a new release builds the Linux archives and bare static binaries, uploads them with `checksums.txt` and attests them |
 | `docker.yml` | pull requests touching the image; called by `ci.yml` | builds and checks the image (PRs); publishes, scans and signs it (see "Container image") |
 
 Every action is pinned by commit SHA (the tag is in a comment); Dependabot
 proposes bumps. golangci-lint includes the gosec rules, so there is no
 separate gosec step.
+
+## Skipped pull requests
+
+The `changes` job skips `verify`, `security` and `distributions` when every
+changed file is in this list: the Markdown files in the repository root, under
+`docs/` and under `.github/`, `.github/ISSUE_TEMPLATE/`,
+`.github/release-please/manifest.*.json` (so a Release Please pull request)
+and `.github/workflows/release.yml`. `docs/deployment/systemd.md` is not: the
+release archives ship it. Pushes always run everything. Before adding a path,
+check that no test, build or packaging step reads it.
 
 ## Container image
 
@@ -77,8 +87,8 @@ branch; a pre-release never gets `latest`; the CI run of a push is never
 cancelled (only pull request runs are), so a release is not cut off.
 
 **Set up once:** create `beta` and `alpha` from `main`, protect all three
-(one required, up-to-date check, `ci-gate`, which needs `verify`, `security` and
-`distributions`; no force pushes; release merges rely on it). Never require a job
+(one required, up-to-date check, `ci-gate`, which needs `changes`, `verify`,
+`security` and `distributions`; no force pushes; release merges rely on it). Never require a job
 that runs only on a push (release, image publish, scan, sign) or only on some pull
 requests (the image check is path-filtered): it would never report and block every
 pull request. A job added to the pull request checks goes into `needs` of `ci-gate`. The `protocol`
