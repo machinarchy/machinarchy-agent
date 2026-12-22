@@ -40,7 +40,7 @@ features need an explicit product decision recorded as an ADR.
 | `internal/schemacheck` | Tests only: `configv1` JSON Schemas against its fixtures |
 | `internal/config` | Environment loading and validation |
 | `internal/state` | The one durable state file |
-| `internal/app` | NATS connection, enrollment, lease, command consumer |
+| `internal/app` | gRPC gateway connection, enrollment, lease, command consumer |
 | `internal/dispatch` | Execution, recovery, result outbox |
 | `internal/capabilities` | Host capabilities |
 | `internal/ephemeral` | `exec --stdio`: one signed request, replay ledger, detached runs (ADR-0006) |
@@ -78,8 +78,8 @@ make check
 ```
 
 This runs fmt-check, tidy-check, vet (host, linux/amd64, linux/arm64),
-test-race (including integration tests against an embedded nats-server), lint,
-build and deployment-check. Also run `make vuln` before a release.
+test-race (including integration tests against the in-process gRPC gateway of
+`internal/fakecontroller`), lint, build and deployment-check. Also run `make vuln` before a release.
 
 <!-- machinarchy-ai-workflow:begin -->
 ## AI workflow

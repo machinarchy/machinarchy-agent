@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — `AGENTS.md` no longer mentions NATS as the transport
+
+- **Why:** the `internal/app` row and Required checks described a NATS transport; the agent uses the gRPC gateway.
+- **Changed:** those two statements only; no rule changes. No user-visible change.
+- **Files:** `AGENTS.md`, `ChangeLogAI.md`.
+- **Checks run:** `grep -ni nats AGENTS.md` (no match). Docs only: no build or tests run.
+
 ## 2026-12-22 — A cancelled operation gives its place in the queue back
 
 - **Why:** the queue was a channel of IDs that a cancel did not empty, so sends could block command handling and catalog scheduling.
