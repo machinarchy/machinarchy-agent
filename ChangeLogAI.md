@@ -1,5 +1,26 @@
 # AI Change Log
 
+## 2026-12-22 — Stale comments and a removed setting no longer mentioned
+
+- **Why:** the docs and the unit named `MACHINARCHY_AGENT_DRAIN_TIMEOUT`, which the agent refuses; one comment named NATS credentials; the comment of `valueOrFile` stood above `enrollmentToken`.
+- **Changed:** comments and documentation text only; no behaviour change.
+- **Files:** `docs/configuration.md`, `deployments/systemd/machinarchy-agent.service`, `internal/capabilities/services.go`, `internal/config/config.go`, `ChangeLogAI.md`.
+- **Checks run:** `gofmt -l`, `go build ./...`, `go test ./internal/config/... ./internal/capabilities/...`, `golangci-lint run` on both packages, `make deployment-check`, `grep -rn DRAIN_TIMEOUT docs deployments` (no match). `make check` passed (systemd unit verification skipped: no `systemd-analyze`).
+
+## 2026-12-22 — Released changelog entries are under version headings
+
+- **Why:** every entry since the first release was still under `## Unreleased`.
+- **Changed:** `CHANGELOG.md` entries are grouped under the first `v*` tag that contains their commit, newest first, dated by the tagged commit; no entry reworded or removed. `## Unreleased` is empty. No user-visible change.
+- **Files:** `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** script comparing each entry's heading with the first tag whose `CHANGELOG.md` holds its first line (no mismatch); script comparing non-heading lines before and after (same set). Docs only: no build or tests run.
+
+## 2026-12-22 — `AGENTS.md` no longer mentions NATS as the transport
+
+- **Why:** the `internal/app` row and Required checks described a NATS transport; the agent uses the gRPC gateway.
+- **Changed:** those two statements only; no rule changes. No user-visible change.
+- **Files:** `AGENTS.md`, `ChangeLogAI.md`.
+- **Checks run:** `grep -ni nats AGENTS.md` (no match). Docs only: no build or tests run.
+
 ## 2026-12-22 — A cancelled operation gives its place in the queue back
 
 - **Why:** the queue was a channel of IDs that a cancel did not empty, so sends could block command handling and catalog scheduling.

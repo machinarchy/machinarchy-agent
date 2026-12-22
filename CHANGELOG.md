@@ -5,6 +5,8 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+## 0.13.4 - 2026-12-22
+
 ### Fixed
 
 - A cancelled queued operation gives its place in the queue back. With all
@@ -24,15 +26,27 @@ notes and file-level details belong in `ChangeLogAI.md`.
 - A full disk no longer stops the agent. It keeps renewing its lease in memory,
   takes no command until the state file can be written again, and recovers by
   itself. `--healthcheck` reports the stored lease as expired meanwhile.
+
+## 0.13.3 - 2026-12-22
+
+### Fixed
+
 - Local convergence survives an offline restart: an enrolled agent that starts
   while the controller is unreachable runs its due, unexpired catalogs instead
   of waiting. Commands still wait for a renewed lease. A rejected identity now
   also forgets all catalogs and cancels queued operations (ADR-0015 amendment).
+
+## 0.13.2 - 2026-12-14
+
+### Fixed
+
 - Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix GO-2026-7052,
   GO-2026-7051 and GO-2026-7038.
 - Local convergence no longer starts two runs of a catalog within one replay
   window of the root executor service. The second was refused as `replayed` and
   counted as a failed run, which delayed the next one by an interval.
+
+## 0.13.1 - 2026-12-09
 
 ### Changed
 
@@ -40,6 +54,8 @@ notes and file-level details belong in `ChangeLogAI.md`.
   are not refused as `stale_plan`: a catalog repairs any drift from the approved
   state, not only the state a plan observed. A catalog with item fingerprints is
   now refused, so the controller must send catalogs made for this version.
+
+## 0.13.0 - 2026-12-09
 
 ### Added
 
@@ -49,18 +65,38 @@ notes and file-level details belong in `ChangeLogAI.md`.
   schedule until the catalog expires (at most 24 hours), suspends it after
   repeated failure or flapping, and reports its runs with catalog and revision.
   Needs a controller that supports it.
+
+## 0.12.0 - 2026-12-09
+
+### Added
+
 - Item dependencies (ADR-0014): an item may list `requires`; items run in that
   order and an item whose requirement failed is reported `skipped` with the
   items that blocked it. Needs a controller that supports it.
+
+## 0.11.0 - 2026-12-09
+
+### Added
+
 - The `user` and `group` item types (ADR-0013): create, change and remove local
   accounts, without passwords, SSH keys or home directories. Allow them per host
   and name, for example `config.apply user app`; a group a user item gives or
   takes needs its own `config.apply group` line. Needs a controller that
   supports them.
+
+## 0.10.0 - 2026-12-09
+
+### Added
+
 - The `service` item type (ADR-0012): start or stop one systemd service and
   enable or disable it, without stopping other units. Allow it per host and
   unit, for example `config.apply service nginx.service`. Allowing it trusts
   what the unit runs. Needs a controller that supports it.
+
+## 0.9.0 - 2026-12-08
+
+### Added
+
 - The `package` item type (ADR-0011): install or remove one named package with
   apt or dnf, without upgrading or removing others. Allow it per host and
   package, for example `config.apply package nginx`. Installing runs the
@@ -70,12 +106,22 @@ notes and file-level details belong in `ChangeLogAI.md`.
   only after CI passes.
 - The container image installs the Debian package fixes available when it is
   built.
+
+## 0.8.0 - 2026-12-08
+
+### Added
+
 - The `directory` item type (ADR-0010): owner, group and mode of one directory,
   creation without missing parents, removal when empty; never recursive. System
   directories are refused. Allow it per host, for example
   `config.apply directory /srv/app`. Needs a controller that supports it.
 - Provider tests on Debian 12 and 13, Ubuntu 24.04 and 26.04 and Rocky Linux 9,
   required before a release.
+
+## 0.7.0 - 2026-12-08
+
+### Added
+
 - Secret content for `file` items (ADR-0009): the resident agent fetches the
   values of a command over its client certificate, `exec --stdio` takes them on
   stdin, and the root executor service uses only values that match the signed
@@ -83,15 +129,30 @@ notes and file-level details belong in `ChangeLogAI.md`.
 - Protocol: the `Secrets` gateway method, `secrets` bindings in
   `configv1.TaskInput` and the exec secret line; additive, `ProtocolVersion`
   stays 1.
+
+## 0.6.0 - 2026-12-07
+
+### Added
+
 - Configuration tasks `config.observe` and `config.apply` with the `file` item
   type (ADR-0008), in the root executor service only, within a per-host scope
   such as `config.apply file /etc/myapp/` in its allow list. The resident agent
   and `exec --stdio` forward them.
 - Protocol: types and task names for `config.observe` and `config.apply`
   (`configv1.TaskInput`, `TaskOutput`).
+
+## 0.5.0 - 2026-12-07
+
+### Added
+
 - Protocol: package `configv1`, the `machinarchy.io/config/v1` configuration
   document and the `file` item type with strict decoding, validation, JSON
   Schemas and fixtures. Types only: the agent gains no capability.
+
+## 0.4.0 - 2026-12-07
+
+### Added
+
 - Optional **root executor service** (ADR-0007), systemd Linux amd64/arm64:
   `install.sh --privileged --host-id ID` installs a socket-activated root copy of
   the agent with its own trusted keys, replay ledger and an empty allow list.
@@ -103,6 +164,8 @@ notes and file-level details belong in `ChangeLogAI.md`.
   `exec.request`, and the codes `privileged_executor_missing`,
   `privileged_executor_denied`, `task_not_allowed_on_host` and
   `privileged_reply_lost`; additive, `ProtocolVersion` stays 1.
+
+## 0.3.0 - 2026-12-04
 
 ### Changed
 
@@ -124,22 +187,36 @@ notes and file-level details belong in `ChangeLogAI.md`.
   additive; `ProtocolVersion` stays 1.
 - Releases also publish the bare static binaries
   `machinarchy-agent_<version>_linux_{amd64,arm64}`, listed in `checksums.txt`.
+
+## 0.2.2 - 2026-12-03
+
+### Added
+
 - `install.sh` release asset: installs a pinned release after checksum
   verification and applies the controller's install blob. For systemd Linux
   amd64/arm64; no distribution tested.
 - A configured enrolment token file that is missing now means no token, so it
   can be deleted after enrolment.
+
+## 0.2.1 - 2026-12-02
+
+### Added
+
 - `system.facts` reports custom facts from root-owned
   `/etc/machinarchy/facts.d/*.facts` files.
 - New read-only capability `system.packages` lists installed dpkg or rpm
   packages (not offered in containers). With the default 64 KiB output limit a
   large inventory is truncated; `MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES`
   raises it.
+
+## 0.2.0 - 2026-12-02
+
+### Added
+
 - The agent presents a TLS client certificate for its identity key when the
   controller asks for one. No configuration or re-enrolment is needed.
-- `system.facts` reports mounted local disks and network interfaces with their
-  MAC and IP addresses (Linux, outside containers). The systemd unit now allows
-  `AF_NETLINK`; reinstall the unit, or interfaces are not reported.
+
+## 0.1.0 - 2026-12-02
 
 ### Changed
 
@@ -149,6 +226,17 @@ notes and file-level details belong in `ChangeLogAI.md`.
   settings are removed and refused at startup; existing agents must be
   re-enrolled. Metrics `machinarchy_agent_nats_*` are now
   `machinarchy_agent_controller_*`.
+
+### Added
+
+- `system.facts` reports mounted local disks and network interfaces with their
+  MAC and IP addresses (Linux, outside containers). The systemd unit now allows
+  `AF_NETLINK`; reinstall the unit, or interfaces are not reported.
+
+## 0.0.1 - 2026-11-25
+
+### Changed
+
 - `MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY[_FILE]` accepts two keys (current
   and next, comma- or line-separated), so the controller's signing key can be
   rotated without stopping agents. The wire protocol is unchanged.

@@ -139,7 +139,7 @@ func (s *systemctl) run(ctx context.Context, args ...string) (string, error) {
 }
 
 // systemctlEnv is the complete environment for systemctl: nothing from the
-// agent (which may hold NATS credentials) is inherited except a validated
+// agent (which may hold the enrollment token) is inherited except a validated
 // system bus address, which containers set to the host's mounted socket.
 func systemctlEnv(busAddress string) []string {
 	env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "SYSTEMD_PAGER=", "SYSTEMD_COLORS=0"}

@@ -30,7 +30,7 @@ existing agents must be re-enrolled against the controller's server URL.
 | `MACHINARCHY_AGENT_METRICS_INTERVAL` | `15s` | How often the metrics file is rewritten (1s–10m) |
 
 Systemd should allow the agent to stop for at least
-`SHUTDOWN_TIMEOUT + DRAIN_TIMEOUT` plus a margin. The shipped unit uses
+`MACHINARCHY_AGENT_SHUTDOWN_TIMEOUT` plus a margin. The shipped unit uses
 `TimeoutStopSec=35s`, and the Compose file uses `stop_grace_period: 30s`.
 
 ## Metrics

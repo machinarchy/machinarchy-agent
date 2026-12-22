@@ -305,8 +305,6 @@ func loadControllerKeys(getenv func(string) string) ([]ed25519.PublicKey, error)
 	return keys, nil
 }
 
-// valueOrFile reads a value from key or from the file named by fileKey.
-// Secret files must not be readable by group or others.
 // enrollmentToken reads the one-time token. The operator deletes the token file
 // once the agent has registered, so a missing file means no token rather than a
 // startup failure; every other problem with the file is still refused.
@@ -320,6 +318,8 @@ func enrollmentToken(getenv func(string) string) (string, error) {
 	return valueOrFile(getenv, EnvEnrollmentToken, EnvEnrollmentTokenFile, true)
 }
 
+// valueOrFile reads a value from key or from the file named by fileKey.
+// Secret files must not be readable by group or others.
 func valueOrFile(getenv func(string) string, key, fileKey string, secret bool) (string, error) {
 	value, path := strings.TrimSpace(getenv(key)), strings.TrimSpace(getenv(fileKey))
 	if value != "" && path != "" {
