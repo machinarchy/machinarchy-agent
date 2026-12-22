@@ -2,6 +2,8 @@
 
 - Status: Accepted 2026-12-09 (owner, with controller roadmap 71.1; builds on machinarchy ADR-080).
 - Date: 2026-12-09
+- Amendment: **Proposed** 2026-12-22, not yet in force: restart while the
+  controller is unreachable (see the last section).
 
 ## Context
 
@@ -81,3 +83,60 @@ controller decides, approves and signs; the agent never decides what to apply.
 - **A schedule in the root service:** it is socket-activated and short-lived by
   design (ADR-0007); the resident agent keeps time.
 - **Caching secret values:** rejected by ADR-080.
+
+## Amendment (Proposed): restart while the controller is unreachable
+
+Today an enrolled agent waits for a lease renewal before it creates the
+dispatcher, so after a restart no catalog runs until the controller answers.
+This contradicts D8, where expiry is the only bound while offline.
+
+This applies only with local convergence on and a stored identity. With it off,
+or before the first enrollment, start is unchanged.
+
+A1. **Ask first, then run offline.** At start the agent makes one renewal
+   attempt, bounded by the request timeout. A success or a permanent error is
+   handled at once, as today (A4 and A5), so a reachable controller that rejects
+   the agent gets no run. Only a transient failure (no answer, a retryable
+   error, or a response not signed by a pinned key) starts the dispatcher with
+   the stored identity, while renewal goes on with backoff. Dialing does not
+   block.
+A2. **Only catalogs run offline.** Recovery runs as today: an operation that was
+   running becomes `unknown` and is never replayed. Due, unexpired catalogs run,
+   including a catalog run that was queued at the restart; expired ones never
+   do (D4). Commands accepted before the restart stay queued, are not executed,
+   and do not take the room of catalog runs; one past its expiry ends
+   `rejected`/`expired`, as today. No command is consumed.
+A3. **Nothing is sent before a renewal.** Results stay in the outbox, also at
+   shutdown. The bound of D6 holds: 32 unreported local results, then a gap.
+   After the first successful renewal the outbox is sent, the held commands are
+   released, and then the command stream opens.
+A4. **Rejected identity** (`unknown_agent` or `lease_revoked`), at start, after
+   an offline start or while running. In one state update the agent clears the
+   identity, forgets **all** catalogs (amends D8: not only those of another
+   host, as approvals of a rejected identity end with it) and cancels every
+   queued operation. No run starts after that. A started run has the shutdown
+   budget to finish, otherwise it is `unknown`; either way it is recorded and
+   never replayed. The agent then ends as today, except in A5.
+A5. **Re-enrollment** happens where it does today: at start, with a token
+   configured. An offline-started dispatcher is stopped completely first; a new
+   one is created with the new agent ID. A running dispatcher never changes
+   identity. Recorded results of the previous identity are still sent, after
+   those of the new one, so that a controller that refuses them blocks nothing.
+A6. **Other permanent renewal errors** end the agent, as today. Running work is
+   drained as at any shutdown; identity and catalogs are kept.
+
+Consequences:
+
+- A revoked agent that restarts while offline applies its catalogs until the
+  controller answers or they expire, at most 24 hours after signing. This is the
+  bound a running agent already has (D8).
+- A controller outage and a host reboot together no longer stop convergence.
+- A4 means a host that is re-enrolled runs nothing until the controller sends
+  its catalogs again.
+- No wire or state-file format change.
+- The implementation tests an offline restart, revocation on reconnect and
+  re-enrollment.
+
+Not chosen: starting the dispatcher without asking first (a revoked agent would
+run a due catalog although the controller is reachable); keeping the catalogs of
+the same host across re-enrollment (they name the old agent ID).

@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — Proposed ADR-0015 amendment: restart while the controller is unreachable
+
+- **Why:** after a restart the agent runs no catalog until a lease renewal succeeds, contrary to ADR-0015 D8.
+- **Changed:** amendment section, marked Proposed; no code.
+- **Files:** `docs/architecture/decisions/ADR-0015-local-convergence.md`, `ChangeLogAI.md`.
+- **Checks run:** review of the diff against the step's acceptance list. No code checks (documentation only).
+
 ## 2026-12-14 — Go 1.27.5 and golang.org/x/net 0.64.0
 
 - **Why:** CI `govulncheck` failed on GO-2026-7052, GO-2026-7051 and GO-2026-7038 (standard library and `x/net`).
