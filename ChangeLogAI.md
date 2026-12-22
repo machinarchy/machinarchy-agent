@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — ADR-0015 amendment accepted
+
+- **Why:** the owner accepted the amendment (restart while the controller is unreachable) as written.
+- **Changed:** its status, from Proposed to Accepted. Not implemented yet.
+- **Files:** `docs/architecture/decisions/ADR-0015-local-convergence.md`, `ChangeLogAI.md`.
+- **Checks run:** review of the diff. No code checks (documentation only).
+
 ## 2026-12-22 — Proposed ADR-0015 amendment: restart while the controller is unreachable
 
 - **Why:** after a restart the agent runs no catalog until a lease renewal succeeds, contrary to ADR-0015 D8.

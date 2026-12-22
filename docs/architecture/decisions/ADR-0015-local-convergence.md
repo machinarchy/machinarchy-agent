@@ -2,8 +2,8 @@
 
 - Status: Accepted 2026-12-09 (owner, with controller roadmap 71.1; builds on machinarchy ADR-080).
 - Date: 2026-12-09
-- Amendment: **Proposed** 2026-12-22, not yet in force: restart while the
-  controller is unreachable (see the last section).
+- Amendment: Accepted 2026-12-22 (owner): restart while the controller is
+  unreachable (see the last section).
 
 ## Context
 
@@ -84,7 +84,7 @@ controller decides, approves and signs; the agent never decides what to apply.
   design (ADR-0007); the resident agent keeps time.
 - **Caching secret values:** rejected by ADR-080.
 
-## Amendment (Proposed): restart while the controller is unreachable
+## Amendment (Accepted 2026-12-22): restart while the controller is unreachable
 
 Today an enrolled agent waits for a lease renewal before it creates the
 dispatcher, so after a restart no catalog runs until the controller answers.
