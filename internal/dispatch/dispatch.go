@@ -75,6 +75,9 @@ type Dispatcher struct {
 	wake  chan struct{}
 	ready chan struct{}
 
+	// stopping is closed when Run begins to shut down.
+	stopping chan struct{}
+
 	mu        sync.Mutex
 	accepting bool
 	running   map[string]*execution
@@ -127,7 +130,8 @@ func New(store *state.Store, registry *capabilities.Registry, publisher Publishe
 		opts: opts, store: store, registry: registry, publisher: publisher,
 		logger: logger.With("component", "dispatch"),
 		queue:  make(chan string, opts.QueueSize), wake: make(chan struct{}, 1), ready: make(chan struct{}),
-		running: map[string]*execution{}, lastRuns: map[string]time.Time{},
+		stopping: make(chan struct{}),
+		running:  map[string]*execution{}, lastRuns: map[string]time.Time{},
 		bound: opts.LocalConvergence && identity != nil && identity.AgentID == opts.AgentID,
 	}
 	d.offline.Store(opts.Offline)
@@ -200,13 +204,12 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	}
 	execCtx, cancelExec := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelExec()
-	stopWorkers := make(chan struct{})
 	var workers sync.WaitGroup
 	for range d.opts.Workers {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			d.worker(execCtx, stopWorkers)
+			d.worker(execCtx)
 		}()
 	}
 	outboxCtx, stopOutbox := context.WithCancel(context.WithoutCancel(ctx))
@@ -231,7 +234,7 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	d.setAccepting(false)
 	stopSchedule()
 	<-scheduleDone
-	close(stopWorkers)
+	close(d.stopping)
 
 	// Give running operations the shutdown budget, then cancel them. Their
 	// results are recorded as unknown because the side effect may be partial.
@@ -503,14 +506,14 @@ func finish(agentID string, op *state.Operation, status agentv1.OperationStatus,
 	}
 }
 
-func (d *Dispatcher) worker(execCtx context.Context, stop <-chan struct{}) {
+func (d *Dispatcher) worker(execCtx context.Context) {
 	for {
 		select {
-		case <-stop:
+		case <-d.stopping:
 			return
 		case id := <-d.queue:
 			select {
-			case <-stop:
+			case <-d.stopping:
 				return // leave it queued; it is recovered on next start
 			default:
 			}
@@ -520,7 +523,6 @@ func (d *Dispatcher) worker(execCtx context.Context, stop <-chan struct{}) {
 }
 
 func (d *Dispatcher) execute(execCtx context.Context, id string) {
-	now := d.opts.Now().UTC()
 	// Register before the running transition: a cancel command that observes
 	// "running" in the store is then guaranteed to find this execution. The
 	// store serializes the two updates, so no interleaving loses the cancel.
@@ -538,23 +540,22 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 
 	var op state.Operation
 	var start bool
-	err := d.store.Update(func(doc *state.Document) error {
+	if !d.save("operation start", id, func(doc *state.Document) error {
+		start = false
 		current := doc.Operations[id]
 		if current == nil || current.Phase != state.PhaseQueued || d.forgotten(doc) {
 			return nil
 		}
+		now := d.opts.Now().UTC()
 		if !current.ExpiresAt.After(now) {
 			d.finish(current, agentv1.StatusRejected, agentv1.CodeExpired, nil, now)
 			return nil
 		}
-		started := now
-		current.Phase, current.StartedAt = state.PhaseRunning, &started
+		current.Phase, current.StartedAt = state.PhaseRunning, &now
 		op, start = *current, true
 		return nil
-	})
-	if err != nil {
-		d.logger.Error("cannot record operation start; leaving it queued", "operation_id", id, "error", err)
-		return
+	}) {
+		return // still queued on disk; recovered on the next start
 	}
 	if !start {
 		d.notifyOutbox()
@@ -594,20 +595,51 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 
 // complete records the end of a running operation.
 func (d *Dispatcher) complete(id string, status agentv1.OperationStatus, code string, output json.RawMessage) {
-	if err := d.store.Update(func(doc *state.Document) error {
+	completed := d.opts.Now().UTC()
+	change := func(doc *state.Document) error {
 		if current := doc.Operations[id]; current != nil && current.Phase == state.PhaseRunning {
-			d.finish(current, status, code, output, d.opts.Now().UTC())
+			d.finish(current, status, code, output, completed)
 			if current.CatalogID != "" {
 				d.noteLocalRun(doc, current)
 			}
 		}
 		return nil
-	}); err != nil {
-		// The operation stays "running" on disk and becomes "unknown" on the
-		// next start, which is the truthful outcome when we cannot persist.
-		d.logger.Error("cannot persist operation result", "operation_id", id, "error", err)
+	}
+	if !d.save("operation result", id, change) {
+		// One last attempt. If it fails too, the operation stays "running" on
+		// disk and becomes "unknown" on the next start.
+		if err := d.store.Update(change); err != nil {
+			d.logger.Error("operation result is lost", "operation_id", id, "error", err)
+		}
 	}
 	d.notifyOutbox()
+}
+
+// save applies change, trying again every RepublishInterval while the state
+// cannot be written (a full disk). The calling worker waits, so at most one
+// unsaved change per worker is held. It reports false if the dispatcher stops
+// first.
+func (d *Dispatcher) save(what, id string, change func(*state.Document) error) bool {
+	for warned := false; ; warned = true {
+		err := d.store.Update(change)
+		if err == nil {
+			return true
+		}
+		if !warned {
+			d.logger.Error("cannot record "+what+"; retrying", "operation_id", id, "error", err)
+		}
+		select {
+		case <-d.stopping:
+			return false
+		case <-time.After(d.opts.RepublishInterval):
+		}
+		// Both channels may have been ready: never retry after a stop.
+		select {
+		case <-d.stopping:
+			return false
+		default:
+		}
+	}
 }
 
 // safeExecute isolates capability panics so one faulty capability cannot

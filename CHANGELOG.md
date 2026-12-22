@@ -7,6 +7,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- A result that cannot be saved when an operation ends is saved and sent once
+  the disk has room again, instead of being reported as `unknown` after the next
+  restart. An operation whose start cannot be saved now runs later, or ends
+  `expired_before_execution`, instead of staying queued until a restart.
 - A full disk no longer stops the agent. It keeps renewing its lease in memory,
   takes no command until the state file can be written again, and recovers by
   itself. `--healthcheck` reports the stored lease as expired meanwhile.

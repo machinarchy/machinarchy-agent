@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — An unsaved start or result is saved later
+
+- **Why:** one failed write lost a finished result, or left a queued operation that neither ran nor expired, until a restart.
+- **Changed:** the worker keeps the start or result and tries again every republish interval, so at most one per worker is held; shutdown ends the wait (one last attempt for a result, none for a start). No wire or state-file format change.
+- **Files:** `internal/dispatch/{dispatch.go,disk_test.go}`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/dispatch/... ./internal/state/...`, `make check`.
+
 ## 2026-12-22 — A full disk does not stop the agent
 
 - **Why:** a renewed lease that could not be saved ended the agent; systemd then gave up after 5 starts.

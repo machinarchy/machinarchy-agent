@@ -44,8 +44,11 @@ signals over time (`docs/configuration.md#metrics`).
   gateway is ready (`/healthz/ready` on machinarchy).
   A full disk does the same: the agent keeps running and renews its lease in
   memory, but cannot save it (`cannot save the renewed lease`). Until there is
-  room it executes and acknowledges no command; they are delivered again. Free
-  the space; no restart is needed. A lease that was revoked meanwhile may
+  room it executes and acknowledges no command; they are delivered again. An
+  operation that was already running ends as usual and its result is saved and
+  sent once there is room (`cannot record operation result`); if the agent is
+  stopped before that, it is reported as `unknown`. Free the space; no restart
+  is needed. A lease that was revoked meanwhile may
   stay in the state file; the first renewal after a restart refuses it again.
 
 ## Commands are ignored
