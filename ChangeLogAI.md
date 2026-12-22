@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — A cancelled operation gives its place in the queue back
+
+- **Why:** the queue was a channel of IDs that a cancel did not empty, so sends could block command handling and catalog scheduling.
+- **Changed:** the queue is a list under the dispatcher lock with a signal to the workers; cancelled, replaced and removed operations are taken out of it, and nothing that adds to it can block. `queueMu` makes a state update and its queue change one step. Recovery queues the oldest first. No wire or state-file format change.
+- **Files:** `internal/dispatch/{dispatch.go,catalog.go,queue_test.go,catalog_test.go,disk_test.go,privileged_test.go}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race -count=10` of the new tests in `internal/dispatch`, `make check`.
+
 ## 2026-12-22 — A forwarded task gets the time it was signed for
 
 - **Why:** the agent cut a forwarded task at its own operation limit plus 15 s and reported `unknown` while the change went on as root.

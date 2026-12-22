@@ -160,7 +160,7 @@ func TestUnsavedCatalogRunIsCountedOnce(t *testing.T) {
 	c.start()
 	c.install(signedCatalog(t, nil))
 	c.clock.Advance(time.Hour)
-	c.disp.runDue(context.Background())
+	c.disp.runDue()
 	<-blocking.started
 	c.writable(false)
 	t.Cleanup(func() { c.writable(true) })

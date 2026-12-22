@@ -7,6 +7,11 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- A cancelled queued operation gives its place in the queue back. With all
+  workers busy, enough cancels made the agent stop reading commands, the cancel
+  of the running work among them. The queue depth in the metrics no longer
+  counts cancelled operations. Queued operations now start oldest first after a
+  restart too.
 - A task forwarded to the root executor now gets the timeout it was signed for.
   It was cut at `MACHINARCHY_AGENT_OPERATION_TIMEOUT` (default 5 min) plus
   15 s, so a long package install ended as `privileged_reply_lost` while it went

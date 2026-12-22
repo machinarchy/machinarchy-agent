@@ -20,13 +20,19 @@ type forwarder struct {
 	sent  []string
 	reply agentv1.ExecReply
 	err   error
+	// block, when set, holds every run until it is closed.
+	block chan struct{}
 }
 
 func (f *forwarder) Forward(_ context.Context, envelope []byte, task string, _ []byte) (agentv1.ExecReply, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.sent = append(f.sent, task+" "+string(envelope))
-	return f.reply, f.err
+	reply, err, block := f.reply, f.err, f.block
+	f.mu.Unlock()
+	if block != nil {
+		<-block
+	}
+	return reply, err
 }
 
 func (f *forwarder) calls() []string {
