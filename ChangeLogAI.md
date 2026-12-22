@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — Local convergence survives an offline restart (ADR-0015 amendment)
+
+- **Why:** after a restart no catalog ran until a lease renewal succeeded.
+- **Changed:** with local convergence on, one renewal attempt at start, then an offline dispatcher that runs only catalogs and sends nothing until a renewal (`Options.Offline`, `Release`); a rejected identity clears identity and catalogs and cancels queued operations (`ForgetIdentity`); results of a previous identity are sent last. No wire or state-file format change.
+- **Files:** `internal/app/{app.go,offline_test.go}`, `internal/dispatch/{dispatch,catalog,catalog_test,offline_test}.go`, `internal/fakecontroller/fakecontroller.go` (`RenewError`), `docs/{runbook,protocol}.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check`.
+
 ## 2026-12-22 — ADR-0015 amendment accepted
 
 - **Why:** the owner accepted the amendment (restart while the controller is unreachable) as written.

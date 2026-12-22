@@ -119,16 +119,61 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 	}()
 
-	identity, err := a.ensureRegistered(ctx, client)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil
+	identity, offline, err := a.startIdentity(ctx, client)
+	for {
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
 		}
-		return err
+		renewed, err2 := a.serve(ctx, client, identity, offline)
+		// A rejection of an offline start is a rejection at start: with a
+		// token the host enrols again, with a new dispatcher.
+		if !offline || renewed || a.cfg.EnrollmentToken == "" || !errors.Is(err2, ErrReenrollmentRequired) || ctx.Err() != nil {
+			return err2
+		}
+		a.logger.Warn("stored identity rejected; re-enrolling with the configured token")
+		identity, err = a.ensureRegistered(ctx, client)
+		offline = false
 	}
-	a.leaseExpiry.Store(identity.LeaseExpiresAt.UnixNano())
-	a.logger.Info("agent registered", "agent_id", identity.AgentID, "host_id", identity.HostID,
-		"capabilities", strings.Join(a.registry.Names(), ","))
+}
+
+// startIdentity returns the identity to start with. With local convergence on
+// and a stored identity it asks the controller once; if that fails for a
+// transient reason the agent starts offline, so that catalogs keep running
+// (ADR-0015 amendment). Otherwise it waits until the controller answers.
+func (a *Agent) startIdentity(ctx context.Context, client transport.Client) (state.Identity, bool, error) {
+	stored := a.store.Snapshot().Identity
+	if a.cfg.LocalConvergence && stored != nil {
+		renewed, err := a.renew(ctx, client, *stored)
+		var perm permanentError
+		switch {
+		case err == nil:
+			return renewed, false, nil
+		case ctx.Err() != nil:
+			return state.Identity{}, false, ctx.Err()
+		case !errors.As(err, &perm):
+			a.logger.Warn("controller unreachable; running catalogs with the stored identity", "error", err)
+			return *stored, true, nil
+		case !errors.Is(err, ErrReenrollmentRequired) || a.cfg.EnrollmentToken == "":
+			return state.Identity{}, false, perm.err
+		}
+		a.logger.Warn("stored identity rejected; re-enrolling with the configured token")
+	}
+	identity, err := a.ensureRegistered(ctx, client)
+	return identity, false, err
+}
+
+// serve runs one dispatcher under one identity until ctx ends or a component
+// fails, and stops it completely before returning. With offline set, commands
+// wait for the first successful renewal; renewed reports whether it happened.
+func (a *Agent) serve(ctx context.Context, client transport.Client, identity state.Identity, offline bool) (renewed bool, err error) {
+	if !offline {
+		a.leaseExpiry.Store(identity.LeaseExpiresAt.UnixNano())
+		a.logger.Info("agent registered", "agent_id", identity.AgentID, "host_id", identity.HostID,
+			"capabilities", strings.Join(a.registry.Names(), ","))
+	}
 
 	publisher := &resultPublisher{client: client, key: a.key, timeout: a.cfg.RequestTimeout}
 	disp, err := dispatch.New(a.store, a.registry, publisher, dispatch.Options{
@@ -137,9 +182,10 @@ func (a *Agent) Run(ctx context.Context) error {
 		ShutdownTimeout: a.cfg.ShutdownTimeout, Privileged: forward.Client{},
 		Secrets:          &secretSource{agent: a, client: client},
 		LocalConvergence: a.cfg.LocalConvergence, ControllerKeys: a.cfg.ControllerPublicKeys,
+		Offline: offline,
 	}, a.logger)
 	if err != nil {
-		return err
+		return false, err
 	}
 	a.disp.Store(disp)
 	defer a.disp.Store(nil)
@@ -159,16 +205,36 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	// The dispatcher outlives the consumer so in-flight work can finish.
 	dispCtx, stopDispatch := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopDispatch()
 	dispDone := make(chan error, 1)
 	go func() { dispDone <- disp.Run(dispCtx) }()
-	start("lease", func(ctx context.Context) error { return a.keepLease(ctx, client, identity) })
+	online := make(chan struct{})
+	if !offline {
+		close(online)
+	}
+	start("lease", func(ctx context.Context) error {
+		current := identity
+		if offline {
+			next, err := a.renewWithRetry(ctx, client, current)
+			if err != nil {
+				return err
+			}
+			current = next
+			a.logger.Info("controller reachable again", "agent_id", current.AgentID)
+			disp.Release(ctx)
+			close(online)
+		}
+		return a.keepLease(ctx, client, current)
+	})
 	start("commands", func(ctx context.Context) error {
 		// Take commands only after recovery, so none is refused for arriving
-		// while the dispatcher is still starting.
-		select {
-		case <-disp.Ready():
-		case <-ctx.Done():
-			return nil
+		// while the dispatcher is still starting, and only after a renewal.
+		for _, wait := range []<-chan struct{}{disp.Ready(), online} {
+			select {
+			case <-wait:
+			case <-ctx.Done():
+				return nil
+			}
 		}
 		return a.consume(ctx, client, disp)
 	})
@@ -177,10 +243,15 @@ func (a *Agent) Run(ctx context.Context) error {
 	wg.Wait()
 	stopDispatch()
 	dispErr := <-dispDone
-	if cause := context.Cause(runCtx); cause != nil && !errors.Is(cause, context.Canceled) {
-		return errors.Join(cause, dispErr)
+	select {
+	case <-online:
+		renewed = true
+	default:
 	}
-	return dispErr
+	if cause := context.Cause(runCtx); cause != nil && !errors.Is(cause, context.Canceled) {
+		return renewed, errors.Join(cause, dispErr)
+	}
+	return renewed, dispErr
 }
 
 // ensureRegistered returns the stored identity or enrolls with the controller.
@@ -267,7 +338,14 @@ func (a *Agent) renew(ctx context.Context, client transport.Client, identity sta
 	if response.Error != nil {
 		switch response.Error.Code {
 		case agentv1.ErrorUnknownAgent, agentv1.ErrorLeaseRevoked:
-			if err := a.store.Update(func(doc *state.Document) error { doc.Identity = nil; return nil }); err != nil {
+			a.leaseExpiry.Store(0) // take no more commands
+			if err := a.store.Update(func(doc *state.Document) error {
+				if a.cfg.LocalConvergence {
+					dispatch.ForgetIdentity(doc, a.disp.Load() != nil, time.Now().UTC())
+				}
+				doc.Identity = nil
+				return nil
+			}); err != nil {
 				return state.Identity{}, permanent(err)
 			}
 			return state.Identity{}, permanent(ErrReenrollmentRequired)

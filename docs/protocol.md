@@ -515,6 +515,10 @@ controller-signed catalogs and re-applies them on a schedule.
   `catalog.remove`. Codes: `local_convergence_disabled`, `catalog_stale` (equal
   or older revision of the assignment is held), `catalog_unusable`,
   `queue_full` (4 catalogs held), `expired_before_execution`, `invalid_input`.
+- **Offline and revocation.** Runs need no connection, also after a restart
+  (the agent then consumes no command until a renewal succeeds). A renewal
+  answered with `unknown_agent` or `lease_revoked` makes the agent forget all
+  catalogs; after a new enrollment send them again.
 - **Runs** are privileged `config.apply` requests whose envelope is the catalog.
   The root executor service verifies it with the host's trusted keys, refuses it
   after `expires_at`, and records one run per catalog and half-interval slot.

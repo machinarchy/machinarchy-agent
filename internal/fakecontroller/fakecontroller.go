@@ -56,6 +56,8 @@ type Controller struct {
 
 	// RevokeRenewals makes lease renewals fail with lease_revoked.
 	RevokeRenewals atomic.Bool
+	// RenewError, when set, is the answer to every lease renewal.
+	RenewError atomic.Pointer[agentv1.Error]
 	// AutoAck acknowledges terminal results as they arrive.
 	AutoAck atomic.Bool
 }
@@ -260,7 +262,9 @@ func (c *Controller) renew(ctx context.Context, in *frame) (*frame, error) {
 		return nil, err
 	}
 	response := &agentv1.RenewResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID, AgentID: request.AgentID}
-	if c.RevokeRenewals.Load() {
+	if refusal := c.RenewError.Load(); refusal != nil {
+		response.Error = refusal
+	} else if c.RevokeRenewals.Load() {
 		response.Error = &agentv1.Error{Code: agentv1.ErrorLeaseRevoked}
 	} else {
 		response.Lease = c.lease()
