@@ -20,13 +20,19 @@ type forwarder struct {
 	sent  []string
 	reply agentv1.ExecReply
 	err   error
+	// block, when set, holds every run until it is closed.
+	block chan struct{}
 }
 
 func (f *forwarder) Forward(_ context.Context, envelope []byte, task string, _ []byte) (agentv1.ExecReply, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.sent = append(f.sent, task+" "+string(envelope))
-	return f.reply, f.err
+	reply, err, block := f.reply, f.err, f.block
+	f.mu.Unlock()
+	if block != nil {
+		<-block
+	}
+	return reply, err
 }
 
 func (f *forwarder) calls() []string {
@@ -232,6 +238,70 @@ func (h held) Forward(ctx context.Context, _ []byte, _ string, _ []byte) (agentv
 	case <-ctx.Done():
 	}
 	return agentv1.ExecReply{}, forward.ErrReplyLost
+}
+
+// timed records how long the agent is prepared to wait, then waits until it
+// hangs up.
+type timed struct {
+	wait   chan time.Duration
+	closed chan struct{}
+}
+
+func (f timed) Forward(ctx context.Context, _ []byte, _ string, _ []byte) (agentv1.ExecReply, error) {
+	deadline, _ := ctx.Deadline()
+	f.wait <- time.Until(deadline)
+	<-ctx.Done()
+	close(f.closed)
+	return agentv1.ExecReply{}, forward.ErrReplyLost
+}
+
+// The signed timeout applies to a forwarded task, not the agent's own limit,
+// and a cancel or a shutdown does not wait for it.
+func TestForwardedTaskGetsItsSignedTimeout(t *testing.T) {
+	for name, test := range map[string]struct {
+		interrupt func(*harness)
+		code      string
+	}{
+		"cancel":   {func(h *harness) { h.handle(control(agentv1.CommandOperationCancel, "op-1")) }, agentv1.CodePrivilegedReplyLost},
+		"shutdown": {func(h *harness) { h.stop() }, agentv1.CodeAgentShutdown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := timed{wait: make(chan time.Duration, 1), closed: make(chan struct{})}
+			h := newHarness(t, forbidden(t), func(o *Options) { o.Privileged, o.MaxOperationTimeout = f, 5*time.Minute })
+			cmd := privileged("op-1", agentv1.TaskConfigApply)
+			cmd.TimeoutMillis = (900 * time.Second).Milliseconds()
+			h.forwardCommand(cmd)
+			const want = 915 * time.Second
+			select {
+			case wait := <-f.wait:
+				if wait > want || wait < want-time.Minute {
+					t.Fatalf("waits %v, want %v", wait, want)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("not forwarded")
+			}
+			test.interrupt(h)
+			select {
+			case <-f.closed:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the connection was not closed")
+			}
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				op := h.store.Snapshot().Operations["op-1"]
+				if op != nil && op.Result != nil && op.Result.Status == agentv1.StatusUnknown {
+					if op.Result.Code != test.code {
+						t.Fatalf("result = %+v", op.Result)
+					}
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("operation = %+v", op)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
 }
 
 // Until it is done, a privileged operation is stored once: as its envelope.

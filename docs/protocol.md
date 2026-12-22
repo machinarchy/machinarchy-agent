@@ -333,6 +333,10 @@ agent turns it into a `Result`:
 | exit status, output | as for local operations | |
 | privileged task the resident agent does not forward | `rejected` | `capability_unavailable` |
 
+The resident agent waits for the reply for the command's (or catalog's) signed
+`timeout_ms` plus 15 seconds, then hangs up; its own
+`MACHINARCHY_AGENT_OPERATION_TIMEOUT` does not apply to a forwarded task.
+
 The same four codes are `ExecRefusal.Code` values. `executor.probe` and
 `executor.upgrade` are not advertised capabilities.
 

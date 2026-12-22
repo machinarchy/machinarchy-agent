@@ -1,5 +1,40 @@
 # AI Change Log
 
+## 2026-12-22 — A cancelled operation gives its place in the queue back
+
+- **Why:** the queue was a channel of IDs that a cancel did not empty, so sends could block command handling and catalog scheduling.
+- **Changed:** the queue is a list under the dispatcher lock with a signal to the workers; cancelled, replaced and removed operations are taken out of it, and nothing that adds to it can block. `queueMu` makes a state update and its queue change one step. Recovery queues the oldest first. No wire or state-file format change.
+- **Files:** `internal/dispatch/{dispatch.go,catalog.go,queue_test.go,catalog_test.go,disk_test.go,privileged_test.go}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race -count=10` of the new tests in `internal/dispatch`, `make check`.
+
+## 2026-12-22 — A forwarded task gets the time it was signed for
+
+- **Why:** the agent cut a forwarded task at its own operation limit plus 15 s and reported `unknown` while the change went on as root.
+- **Changed:** forwarded tasks are waited for the signed timeout plus 15 s; the local limit applies only to what the agent runs itself. No wire or state-file format change.
+- **Files:** `internal/dispatch/{privileged.go,privileged_test.go,dispatch.go}`, `docs/{configuration,protocol,runbook}.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/dispatch/... ./internal/rootexec/...`, `make check` (systemd unit verification skipped: no `systemd-analyze`); a temporary test in an offline Debian 12 container (dispatcher → root executor service, default limits, `config.apply` of a package with a 330 s postinst) succeeded after 5m30s; not through a controller.
+
+## 2026-12-22 — An unsaved start or result is saved later
+
+- **Why:** one failed write lost a finished result, or left a queued operation that neither ran nor expired, until a restart.
+- **Changed:** the worker keeps the start or result and tries again every republish interval, so at most one per worker is held; shutdown ends the wait (one last attempt for a result, none for a start). No wire or state-file format change.
+- **Files:** `internal/dispatch/{dispatch.go,disk_test.go}`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/dispatch/... ./internal/state/...`, `make check`.
+
+## 2026-12-22 — A full disk does not stop the agent
+
+- **Why:** a renewed lease that could not be saved ended the agent; systemd then gave up after 5 starts.
+- **Changed:** the renewed lease is kept in memory (also used by the command stream and secret requests) and saved at a later renewal; a rejected identity stops the agent even if it cannot be cleared; the dispatcher retries recovery instead of staying unready, and an offline start releases held commands without blocking lease renewal. One sentence in ADR-0015 A6, awaiting owner approval. No wire or state-file format change.
+- **Files:** `internal/app/{app.go,disk_test.go}`, `internal/dispatch/dispatch.go`, `docs/runbook.md`, `docs/architecture/decisions/ADR-0015-local-convergence.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/app/... ./internal/state/... ./internal/dispatch/...`, `make check`.
+
+## 2026-12-22 — CI skips untested pull requests; grouped Dependabot updates
+
+- **Why:** match the controller's CI where it saves work here.
+- **Changed:** a `changes` job skips `verify`, `security` and `distributions` on pull requests that change only untested files; `ci-gate` needs it. Dependabot opens one pull request per ecosystem for minor and patch updates.
+- **Files:** `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** the detection script against sample file lists; YAML parse of both files. Not run on GitHub; `make check` not run (no code change).
+
 ## 2026-12-22 — Roadmap moved to `.plan/PLAN.md`
 
 - **Why:** the same AI workflow layout as the controller repository.

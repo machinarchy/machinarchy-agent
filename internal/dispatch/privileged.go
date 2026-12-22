@@ -34,7 +34,8 @@ const (
 	// (state.MaxFileBytes) with room for results. A full default queue of
 	// largest commands stays below it.
 	maxPendingPrivileged = 8 << 20
-	// replyMargin lets the service report its own timeout.
+	// replyMargin is waited beyond the signed timeout, so that the service can
+	// report its own.
 	replyMargin = 15 * time.Second
 )
 
@@ -79,9 +80,12 @@ func (d *Dispatcher) admit(op *state.Operation, cmd agentv1.Command, envelope []
 
 // executePrivileged forwards a running privileged operation once and records
 // what the service answered. Without an answer the outcome is unknown.
+//
+// The service enforces the signed timeout. Hanging up earlier, on the limit for
+// what the agent runs itself, would leave a change running as root and its
+// outcome unknown (MaxOperationTimeout does not apply here).
 func (d *Dispatcher) executePrivileged(execCtx, ctx context.Context, exec *execution, op state.Operation) {
-	timeout := min(time.Duration(op.TimeoutMillis)*time.Millisecond, d.opts.MaxOperationTimeout)
-	runCtx, cancel := context.WithTimeout(ctx, timeout+replyMargin)
+	runCtx, cancel := context.WithTimeout(ctx, time.Duration(op.TimeoutMillis)*time.Millisecond+replyMargin)
 	defer cancel()
 	var reply agentv1.ExecReply
 	err := forward.ErrMissing // a queued operation recovered without a forwarder

@@ -111,7 +111,7 @@ func (c *convergence) install(raw []byte) agentv1.Result {
 // runs triggers the scheduler and waits until the forwarder has seen n runs.
 func (c *convergence) runs(n int) {
 	c.t.Helper()
-	c.disp.runDue(context.Background())
+	c.disp.runDue()
 	deadline := time.Now().Add(2 * time.Second)
 	for len(c.fwd.calls()) < n {
 		if time.Now().After(deadline) {
@@ -149,7 +149,7 @@ func (c *convergence) settle() {
 // tick moves the clock and runs what is due, to the end.
 func (c *convergence) tick(d time.Duration) {
 	c.clock.Advance(d)
-	c.disp.runDue(context.Background())
+	c.disp.runDue()
 	c.settle()
 }
 
@@ -271,7 +271,9 @@ func TestExpiredRunWaitingInTheQueueIsRefused(t *testing.T) {
 		return nil
 	})
 	c.clock.Advance(time.Hour)
-	c.disp.queue <- "late"
+	c.disp.queueMu.Lock()
+	c.disp.push("late")
+	c.disp.queueMu.Unlock()
 	r := c.pub.waitFor(t, "late", agentv1.StatusRejected)
 	if r.Code != agentv1.CodeExpired || len(c.fwd.calls()) != 0 {
 		t.Fatalf("result = %+v, forwarded %v", r, c.fwd.calls())

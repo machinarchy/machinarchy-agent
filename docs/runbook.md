@@ -42,6 +42,14 @@ signals over time (`docs/configuration.md#metrics`).
 - `lease expired at ...`: renewals are failing. Check connectivity
   (`disconnected from the controller; reconnecting`, `command stream ended; reopening`) and that the controller's agent
   gateway is ready (`/healthz/ready` on machinarchy).
+  A full disk does the same: the agent keeps running and renews its lease in
+  memory, but cannot save it (`cannot save the renewed lease`). Until there is
+  room it executes and acknowledges no command; they are delivered again. An
+  operation that was already running ends as usual and its result is saved and
+  sent once there is room (`cannot record operation result`); if the agent is
+  stopped before that, it is reported as `unknown`. Free the space; no restart
+  is needed. A lease that was revoked meanwhile may
+  stay in the state file; the first renewal after a restart refuses it again.
 
 ## Commands are ignored
 
@@ -79,7 +87,7 @@ Task outcomes are in `ROOT/exec/tasks.log`.
 | `wrong_target` | `/etc/machinarchy/executor/host-id` is not this host's ID. |
 | `bad_signature` | `trusted-keys` lacks the controller's current key. |
 | `unavailable` | `trusted-keys` or `host-id` is missing, malformed, or not root-owned and closed to others; the journal says which. |
-| `privileged_reply_lost` | The outcome is unknown: check the host before retrying. Also seen when 8 tasks already run. |
+| `privileged_reply_lost` | The outcome is unknown: check the host before retrying. Also seen when 8 tasks already run, or when the service did not answer within the signed timeout plus 15 s. |
 
 ## Custom facts
 

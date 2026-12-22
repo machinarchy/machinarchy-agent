@@ -19,7 +19,7 @@ existing agents must be re-enrolled against the controller's server URL.
 | `MACHINARCHY_AGENT_SHUTDOWN_TIMEOUT` | `20s` | Time running operations get before being cancelled (reported `unknown`) |
 | `MACHINARCHY_AGENT_OPERATION_WORKERS` | `4` | 1–64, ≤ queue size |
 | `MACHINARCHY_AGENT_OPERATION_QUEUE_SIZE` | `32` | 1–256; excess requests are rejected with `queue_full` |
-| `MACHINARCHY_AGENT_OPERATION_TIMEOUT` | `5m` | Upper bound on any operation (≤ 1h) |
+| `MACHINARCHY_AGENT_OPERATION_TIMEOUT` | `5m` | Upper bound on an operation the agent runs itself (≤ 1h). Tasks forwarded to the root executor get the timeout they were signed for |
 | `MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES` | `65536` | ≤ 262144; larger output gives `output_too_large` |
 | `MACHINARCHY_AGENT_SERVICE_MANAGEMENT_ENABLED` | `false` | Enables `service.status` |
 | `MACHINARCHY_AGENT_SERVICE_CONTROL_ENABLED` | `false` | Additionally enables `service.control` (start, stop, restart) |

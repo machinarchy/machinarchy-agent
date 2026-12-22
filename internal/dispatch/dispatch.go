@@ -11,6 +11,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -38,9 +40,10 @@ type Publisher interface {
 
 // Options configures limits and timing.
 type Options struct {
-	AgentID             string
-	Workers             int
-	QueueSize           int
+	AgentID   string
+	Workers   int
+	QueueSize int
+	// MaxOperationTimeout limits what the agent runs itself, not forwarded tasks.
 	MaxOperationTimeout time.Duration
 	MaxOutputBytes      int
 	ShutdownTimeout     time.Duration
@@ -71,16 +74,27 @@ type Dispatcher struct {
 	publisher Publisher
 	logger    *slog.Logger
 
-	queue chan string
+	// work wakes an idle worker when the queue has something for it.
+	work  chan struct{}
 	wake  chan struct{}
 	ready chan struct{}
 
+	// stopping is closed when Run begins to shut down.
+	stopping chan struct{}
+
+	// queueMu makes a state update and the change of the queue that follows
+	// from it one step. It is taken before the store and mu.
+	queueMu sync.Mutex
+
 	mu        sync.Mutex
 	accepting bool
-	running   map[string]*execution
+	// queue holds the IDs of the operations that wait for a worker, oldest
+	// first.
+	queue   []string
+	running map[string]*execution
 	// held are the commands recovered by an offline start; they wait for
 	// Release.
-	held map[string]bool
+	held []string
 
 	offline atomic.Bool
 	// bound is set when the stored identity is this dispatcher's and catalogs
@@ -126,8 +140,9 @@ func New(store *state.Store, registry *capabilities.Registry, publisher Publishe
 	d := &Dispatcher{
 		opts: opts, store: store, registry: registry, publisher: publisher,
 		logger: logger.With("component", "dispatch"),
-		queue:  make(chan string, opts.QueueSize), wake: make(chan struct{}, 1), ready: make(chan struct{}),
-		running: map[string]*execution{}, lastRuns: map[string]time.Time{},
+		work:   make(chan struct{}, 1), wake: make(chan struct{}, 1), ready: make(chan struct{}),
+		stopping: make(chan struct{}),
+		running:  map[string]*execution{}, lastRuns: map[string]time.Time{},
 		bound: opts.LocalConvergence && identity != nil && identity.AgentID == opts.AgentID,
 	}
 	d.offline.Store(opts.Offline)
@@ -145,26 +160,67 @@ func (d *Dispatcher) Release(ctx context.Context) {
 	}
 	d.offline.Store(false)
 	d.publishPending(ctx)
+	d.queueMu.Lock()
+	defer d.queueMu.Unlock()
 	d.mu.Lock()
 	held := d.held
 	d.held = nil
 	d.mu.Unlock()
-	for id := range held {
-		if !d.enqueue(ctx, id) {
-			return // still queued on disk; recovered on the next start
-		}
+	d.push(held...)
+	d.dropFinished()
+}
+
+// push appends operations to the queue. It never blocks: how many operations
+// can wait is limited when they are accepted. The caller holds queueMu.
+func (d *Dispatcher) push(ids ...string) {
+	if len(ids) == 0 {
+		return
+	}
+	d.mu.Lock()
+	d.queue = append(d.queue, ids...)
+	d.mu.Unlock()
+	d.signalWork()
+}
+
+// pop takes the oldest operation of the queue.
+func (d *Dispatcher) pop() (string, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.queue) == 0 {
+		return "", false
+	}
+	id := d.queue[0]
+	d.queue = slices.Delete(d.queue, 0, 1)
+	if len(d.queue) > 0 {
+		d.signalWork() // one signal wakes one worker: pass it on
+	}
+	return id, true
+}
+
+func (d *Dispatcher) signalWork() {
+	select {
+	case d.work <- struct{}{}:
+	default:
 	}
 }
 
-// enqueue hands an operation to the workers, unless ctx ends first. The queue
-// can be briefly full only when held commands are released over catalog runs.
-func (d *Dispatcher) enqueue(ctx context.Context, id string) bool {
-	select {
-	case d.queue <- id:
-		return true
-	case <-ctx.Done():
-		return false
+// dropFinished removes from the queue the operations that no longer wait, so a
+// cancelled one does not keep its place. The caller holds queueMu, so every
+// queued ID is in the stored state.
+func (d *Dispatcher) dropFinished() {
+	d.mu.Lock()
+	empty := len(d.queue) == 0
+	d.mu.Unlock()
+	if empty {
+		return
 	}
+	operations := d.store.Snapshot().Operations
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.queue = slices.DeleteFunc(d.queue, func(id string) bool {
+		op := operations[id]
+		return op == nil || op.Phase != state.PhaseQueued
+	})
 }
 
 // forgotten reports that the identity this dispatcher runs for is gone.
@@ -195,18 +251,17 @@ func ForgetIdentity(doc *state.Document, live bool, now time.Time) {
 // Run recovers persisted operations, executes queued work and publishes
 // results until ctx is cancelled, then drains within ShutdownTimeout.
 func (d *Dispatcher) Run(ctx context.Context) error {
-	if err := d.recover(); err != nil {
-		return fmt.Errorf("recover operations: %w", err)
+	if !d.recoverUntilSaved(ctx) {
+		return nil
 	}
 	execCtx, cancelExec := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelExec()
-	stopWorkers := make(chan struct{})
 	var workers sync.WaitGroup
 	for range d.opts.Workers {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			d.worker(execCtx, stopWorkers)
+			d.worker(execCtx)
 		}()
 	}
 	outboxCtx, stopOutbox := context.WithCancel(context.WithoutCancel(ctx))
@@ -231,7 +286,7 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	d.setAccepting(false)
 	stopSchedule()
 	<-scheduleDone
-	close(stopWorkers)
+	close(d.stopping)
 
 	// Give running operations the shutdown budget, then cancel them. Their
 	// results are recorded as unknown because the side effect may be partial.
@@ -271,11 +326,37 @@ func (d *Dispatcher) setAccepting(value bool) {
 	d.mu.Unlock()
 }
 
+// recoverUntilSaved retries recovery while the state file cannot be written
+// (a full disk). Nothing runs before it succeeds. It reports false if ctx
+// ended first.
+func (d *Dispatcher) recoverUntilSaved(ctx context.Context) bool {
+	delay := time.Second
+	for warned := false; ; warned = true {
+		err := d.recover()
+		if err == nil {
+			return true
+		}
+		if !warned {
+			d.logger.Warn("cannot recover operations; retrying", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, 30*time.Second)
+	}
+}
+
 // recover converts operations interrupted by a crash and requeues the rest.
 func (d *Dispatcher) recover() error {
+	d.queueMu.Lock()
+	defer d.queueMu.Unlock()
 	now := d.opts.Now().UTC()
 	var requeue []string
+	var accepted map[string]time.Time
 	err := d.store.Update(func(doc *state.Document) error {
+		requeue, accepted = nil, map[string]time.Time{}
 		for _, op := range doc.Operations {
 			switch op.Phase {
 			case state.PhaseRunning:
@@ -285,6 +366,7 @@ func (d *Dispatcher) recover() error {
 					d.finish(op, agentv1.StatusCancelled, agentv1.CodeCancelled, nil, now)
 				} else {
 					requeue = append(requeue, op.OperationID)
+					accepted[op.OperationID] = op.AcceptedAt
 				}
 			}
 		}
@@ -293,11 +375,15 @@ func (d *Dispatcher) recover() error {
 	if err != nil {
 		return err
 	}
-	if len(requeue) > cap(d.queue) {
+	// The oldest first, as before the restart.
+	slices.SortFunc(requeue, func(a, b string) int {
+		return cmp.Or(accepted[a].Compare(accepted[b]), cmp.Compare(a, b))
+	})
+	if len(requeue) > d.opts.QueueSize {
 		// Cannot happen while QueueSize is unchanged; if it was lowered, the
 		// excess is rejected rather than crash-looping the agent.
-		excess := requeue[cap(d.queue):]
-		requeue = requeue[:cap(d.queue)]
+		excess := requeue[d.opts.QueueSize:]
+		requeue = requeue[:d.opts.QueueSize]
 		if err := d.store.Update(func(doc *state.Document) error {
 			for _, id := range excess {
 				d.finish(doc.Operations[id], agentv1.StatusRejected, agentv1.CodeQueueFull, nil, now)
@@ -312,10 +398,10 @@ func (d *Dispatcher) recover() error {
 		operations := d.store.Snapshot().Operations
 		runs := requeue[:0]
 		d.mu.Lock()
-		d.held = map[string]bool{}
+		d.held = nil
 		for _, id := range requeue {
 			if operations[id].CatalogID == "" {
-				d.held[id] = true
+				d.held = append(d.held, id)
 			} else {
 				runs = append(runs, id)
 			}
@@ -323,9 +409,7 @@ func (d *Dispatcher) recover() error {
 		d.mu.Unlock()
 		requeue = runs
 	}
-	for _, id := range requeue {
-		d.queue <- id
-	}
+	d.push(requeue...)
 	d.notifyOutbox()
 	return nil
 }
@@ -356,6 +440,7 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 	var enqueue string
 	var cancelRunning bool
 	var notice *agentv1.Result
+	d.queueMu.Lock()
 	err := d.store.Update(func(doc *state.Document) error {
 		enqueue, cancelRunning, notice = "", false, nil
 		if d.forgotten(doc) {
@@ -384,7 +469,7 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 				d.finish(op, agentv1.StatusRejected, code, nil, now)
 				return nil
 			}
-			if pending(doc) > cap(d.queue) || privilegedBytes(doc) > maxPendingPrivileged {
+			if pending(doc) > d.opts.QueueSize || privilegedBytes(doc) > maxPendingPrivileged {
 				d.finish(op, agentv1.StatusRejected, agentv1.CodeQueueFull, nil, now)
 				return nil
 			}
@@ -425,14 +510,19 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 		}
 		return nil
 	})
+	if err == nil {
+		if enqueue != "" {
+			d.push(enqueue)
+		} else {
+			d.dropFinished() // a cancel or a catalog command may have ended some
+		}
+	}
+	d.queueMu.Unlock()
 	if errors.Is(err, errDuplicate) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("persist command %s: %w", cmd.CommandID, err)
-	}
-	if enqueue != "" {
-		d.queue <- enqueue // capacity is guaranteed by the pending() check above
 	}
 	if cancelRunning {
 		d.mu.Lock()
@@ -481,24 +571,26 @@ func finish(agentID string, op *state.Operation, status agentv1.OperationStatus,
 	}
 }
 
-func (d *Dispatcher) worker(execCtx context.Context, stop <-chan struct{}) {
+func (d *Dispatcher) worker(execCtx context.Context) {
 	for {
 		select {
-		case <-stop:
-			return
-		case id := <-d.queue:
-			select {
-			case <-stop:
-				return // leave it queued; it is recovered on next start
-			default:
-			}
+		case <-d.stopping:
+			return // the rest stays queued; it is recovered on next start
+		default:
+		}
+		if id, ok := d.pop(); ok {
 			d.execute(execCtx, id)
+			continue
+		}
+		select {
+		case <-d.stopping:
+			return
+		case <-d.work:
 		}
 	}
 }
 
 func (d *Dispatcher) execute(execCtx context.Context, id string) {
-	now := d.opts.Now().UTC()
 	// Register before the running transition: a cancel command that observes
 	// "running" in the store is then guaranteed to find this execution. The
 	// store serializes the two updates, so no interleaving loses the cancel.
@@ -516,23 +608,22 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 
 	var op state.Operation
 	var start bool
-	err := d.store.Update(func(doc *state.Document) error {
+	if !d.save("operation start", id, func(doc *state.Document) error {
+		start = false
 		current := doc.Operations[id]
 		if current == nil || current.Phase != state.PhaseQueued || d.forgotten(doc) {
 			return nil
 		}
+		now := d.opts.Now().UTC()
 		if !current.ExpiresAt.After(now) {
 			d.finish(current, agentv1.StatusRejected, agentv1.CodeExpired, nil, now)
 			return nil
 		}
-		started := now
-		current.Phase, current.StartedAt = state.PhaseRunning, &started
+		current.Phase, current.StartedAt = state.PhaseRunning, &now
 		op, start = *current, true
 		return nil
-	})
-	if err != nil {
-		d.logger.Error("cannot record operation start; leaving it queued", "operation_id", id, "error", err)
-		return
+	}) {
+		return // still queued on disk; recovered on the next start
 	}
 	if !start {
 		d.notifyOutbox()
@@ -572,20 +663,51 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 
 // complete records the end of a running operation.
 func (d *Dispatcher) complete(id string, status agentv1.OperationStatus, code string, output json.RawMessage) {
-	if err := d.store.Update(func(doc *state.Document) error {
+	completed := d.opts.Now().UTC()
+	change := func(doc *state.Document) error {
 		if current := doc.Operations[id]; current != nil && current.Phase == state.PhaseRunning {
-			d.finish(current, status, code, output, d.opts.Now().UTC())
+			d.finish(current, status, code, output, completed)
 			if current.CatalogID != "" {
 				d.noteLocalRun(doc, current)
 			}
 		}
 		return nil
-	}); err != nil {
-		// The operation stays "running" on disk and becomes "unknown" on the
-		// next start, which is the truthful outcome when we cannot persist.
-		d.logger.Error("cannot persist operation result", "operation_id", id, "error", err)
+	}
+	if !d.save("operation result", id, change) {
+		// One last attempt. If it fails too, the operation stays "running" on
+		// disk and becomes "unknown" on the next start.
+		if err := d.store.Update(change); err != nil {
+			d.logger.Error("operation result is lost", "operation_id", id, "error", err)
+		}
 	}
 	d.notifyOutbox()
+}
+
+// save applies change, trying again every RepublishInterval while the state
+// cannot be written (a full disk). The calling worker waits, so at most one
+// unsaved change per worker is held. It reports false if the dispatcher stops
+// first.
+func (d *Dispatcher) save(what, id string, change func(*state.Document) error) bool {
+	for warned := false; ; warned = true {
+		err := d.store.Update(change)
+		if err == nil {
+			return true
+		}
+		if !warned {
+			d.logger.Error("cannot record "+what+"; retrying", "operation_id", id, "error", err)
+		}
+		select {
+		case <-d.stopping:
+			return false
+		case <-time.After(d.opts.RepublishInterval):
+		}
+		// Both channels may have been ready: never retry after a stop.
+		select {
+		case <-d.stopping:
+			return false
+		default:
+		}
+	}
 }
 
 // safeExecute isolates capability panics so one faulty capability cannot
@@ -649,7 +771,7 @@ func (d *Dispatcher) scheduler(ctx context.Context) {
 	ticker := time.NewTicker(d.opts.ScheduleTick)
 	defer ticker.Stop()
 	for {
-		d.runDue(ctx)
+		d.runDue()
 		select {
 		case <-ctx.Done():
 			return
@@ -658,17 +780,16 @@ func (d *Dispatcher) scheduler(ctx context.Context) {
 	}
 }
 
-func (d *Dispatcher) runDue(ctx context.Context) {
+func (d *Dispatcher) runDue() {
+	d.queueMu.Lock()
+	defer d.queueMu.Unlock()
 	due, err := d.scheduleLocal(d.opts.Now().UTC())
 	if err != nil {
 		d.logger.Error("cannot schedule catalog runs", "error", err)
 		return
 	}
-	for _, id := range due {
-		if !d.enqueue(ctx, id) {
-			return
-		}
-	}
+	d.push(due...)
+	d.dropFinished() // the runs of an expired catalog were cancelled
 	if len(due) > 0 {
 		d.notifyOutbox()
 	}

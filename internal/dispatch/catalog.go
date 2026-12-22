@@ -130,7 +130,7 @@ func (d *Dispatcher) scheduleLocal(now time.Time) ([]string, error) {
 				continue // the root service would refuse it; a later tick runs it
 			}
 			// Held commands do not take the room of catalog runs.
-			if pending(doc)-d.heldCount() >= cap(d.queue) {
+			if pending(doc)-d.heldCount() >= d.opts.QueueSize {
 				continue // try again at the next tick
 			}
 			d.makeRoomForResult(doc)

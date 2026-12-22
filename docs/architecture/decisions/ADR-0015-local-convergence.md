@@ -123,7 +123,9 @@ A5. **Re-enrollment** happens where it does today: at start, with a token
    identity. Recorded results of the previous identity are still sent, after
    those of the new one, so that a controller that refuses them blocks nothing.
 A6. **Other permanent renewal errors** end the agent, as today. Running work is
-   drained as at any shutdown; identity and catalogs are kept.
+   drained as at any shutdown; identity and catalogs are kept. This means
+   errors the controller answers: a renewed lease that cannot be saved is not
+   one, and the agent keeps running (awaiting owner approval).
 
 Consequences:
 

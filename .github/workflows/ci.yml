@@ -22,10 +22,54 @@ env:
   GOVULNCHECK_VERSION: v1.9.0
 
 jobs:
+  # A pull request that changes only files no job uses skips verify, security
+  # and distributions; ci-gate still reports. Keep the list narrow: release
+  # packaging copies docs/deployment/systemd.md and LICENSE. Pushes run all.
+  changes:
+    name: Detect changes CI does not test
+    runs-on: ubuntu-24.04
+    outputs:
+      untested_only: ${{ steps.detect.outputs.untested_only }}
+    steps:
+      - name: Checkout the merge commit and its base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Compare changed files with the untested list
+        id: detect
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # HEAD is the pull request merge commit; HEAD^1 is the base branch.
+          # --no-renames lists a moved file's old path too.
+          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          untested_only=true
+          [ -n "$files" ] || untested_only=false
+          while IFS= read -r file; do
+            case "$file" in
+              docs/deployment/systemd.md) untested_only=false ;;
+              AGENTS.md | CLAUDE.md | CHANGELOG.md | ChangeLogAI.md) ;;
+              CONTRIBUTING.md | README.md | SECURITY.md) ;;
+              docs/*.md | .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
+              .github/release-please/manifest.*.json | .github/workflows/release.yml) ;;
+              *) untested_only=false ;;
+            esac
+          done <<<"$files"
+          printf '%s\n' "$files"
+          echo "untested_only=$untested_only" | tee -a "$GITHUB_OUTPUT"
+
   verify:
     name: Build, vet, lint, race tests, coverage
+    needs: changes
     # A release merge changes only the version: its pull request ran this job.
+    # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
+      !cancelled() &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -83,8 +127,12 @@ jobs:
 
   security:
     name: govulncheck, fuzz smoke
+    needs: changes
     # A release merge changes only the version: its pull request ran this job.
+    # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
+      !cancelled() &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -114,8 +162,12 @@ jobs:
 
   distributions:
     name: Providers on the supported distributions (${{ matrix.arch }})
+    needs: changes
     # A release merge changes only the version: its pull request ran this job.
+    # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
+      !cancelled() &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ${{ matrix.runner }}
@@ -152,7 +204,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [verify, security, distributions]
+    needs: [changes, verify, security, distributions]
     runs-on: ubuntu-24.04
     steps:
       - name: Fail if a needed job failed or was cancelled

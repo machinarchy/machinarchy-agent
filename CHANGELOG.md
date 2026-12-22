@@ -7,6 +7,23 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- A cancelled queued operation gives its place in the queue back. With all
+  workers busy, enough cancels made the agent stop reading commands, the cancel
+  of the running work among them. The queue depth in the metrics no longer
+  counts cancelled operations. Queued operations now start oldest first after a
+  restart too.
+- A task forwarded to the root executor now gets the timeout it was signed for.
+  It was cut at `MACHINARCHY_AGENT_OPERATION_TIMEOUT` (default 5 min) plus
+  15 s, so a long package install ended as `privileged_reply_lost` while it went
+  on as root. That setting now limits only what the agent runs itself: a host
+  that set it low no longer limits forwarded tasks by it.
+- A result that cannot be saved when an operation ends is saved and sent once
+  the disk has room again, instead of being reported as `unknown` after the next
+  restart. An operation whose start cannot be saved now runs later, or ends
+  `expired_before_execution`, instead of staying queued until a restart.
+- A full disk no longer stops the agent. It keeps renewing its lease in memory,
+  takes no command until the state file can be written again, and recovers by
+  itself. `--healthcheck` reports the stored lease as expired meanwhile.
 - Local convergence survives an offline restart: an enrolled agent that starts
   while the controller is unreachable runs its due, unexpired catalogs instead
   of waiting. Commands still wait for a renewed lease. A rejected identity now
