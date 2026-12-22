@@ -195,8 +195,8 @@ func ForgetIdentity(doc *state.Document, live bool, now time.Time) {
 // Run recovers persisted operations, executes queued work and publishes
 // results until ctx is cancelled, then drains within ShutdownTimeout.
 func (d *Dispatcher) Run(ctx context.Context) error {
-	if err := d.recover(); err != nil {
-		return fmt.Errorf("recover operations: %w", err)
+	if !d.recoverUntilSaved(ctx) {
+		return nil
 	}
 	execCtx, cancelExec := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelExec()
@@ -269,6 +269,28 @@ func (d *Dispatcher) setAccepting(value bool) {
 	d.mu.Lock()
 	d.accepting = value
 	d.mu.Unlock()
+}
+
+// recoverUntilSaved retries recovery while the state file cannot be written
+// (a full disk). Nothing runs before it succeeds. It reports false if ctx
+// ended first.
+func (d *Dispatcher) recoverUntilSaved(ctx context.Context) bool {
+	delay := time.Second
+	for warned := false; ; warned = true {
+		err := d.recover()
+		if err == nil {
+			return true
+		}
+		if !warned {
+			d.logger.Warn("cannot recover operations; retrying", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, 30*time.Second)
+	}
 }
 
 // recover converts operations interrupted by a crash and requeues the rest.

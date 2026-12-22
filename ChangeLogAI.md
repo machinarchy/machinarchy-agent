@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — A full disk does not stop the agent
+
+- **Why:** a renewed lease that could not be saved ended the agent; systemd then gave up after 5 starts.
+- **Changed:** the renewed lease is kept in memory (also used by the command stream and secret requests) and saved at a later renewal; a rejected identity stops the agent even if it cannot be cleared; the dispatcher retries recovery instead of staying unready, and an offline start releases held commands without blocking lease renewal. One sentence in ADR-0015 A6, awaiting owner approval. No wire or state-file format change.
+- **Files:** `internal/app/{app.go,disk_test.go}`, `internal/dispatch/dispatch.go`, `docs/runbook.md`, `docs/architecture/decisions/ADR-0015-local-convergence.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/app/... ./internal/state/... ./internal/dispatch/...`, `make check`.
+
 ## 2026-12-22 — CI skips untested pull requests; grouped Dependabot updates
 
 - **Why:** match the controller's CI where it saves work here.

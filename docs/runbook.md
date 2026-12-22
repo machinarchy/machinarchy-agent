@@ -42,6 +42,11 @@ signals over time (`docs/configuration.md#metrics`).
 - `lease expired at ...`: renewals are failing. Check connectivity
   (`disconnected from the controller; reconnecting`, `command stream ended; reopening`) and that the controller's agent
   gateway is ready (`/healthz/ready` on machinarchy).
+  A full disk does the same: the agent keeps running and renews its lease in
+  memory, but cannot save it (`cannot save the renewed lease`). Until there is
+  room it executes and acknowledges no command; they are delivered again. Free
+  the space; no restart is needed. A lease that was revoked meanwhile may
+  stay in the state file; the first renewal after a restart refuses it again.
 
 ## Commands are ignored
 

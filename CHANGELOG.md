@@ -7,6 +7,9 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- A full disk no longer stops the agent. It keeps renewing its lease in memory,
+  takes no command until the state file can be written again, and recovers by
+  itself. `--healthcheck` reports the stored lease as expired meanwhile.
 - Local convergence survives an offline restart: an enrolled agent that starts
   while the controller is unreachable runs its due, unexpired catalogs instead
   of waiting. Commands still wait for a renewed lease. A rejected identity now

@@ -54,6 +54,11 @@ type Agent struct {
 	key      ed25519.PrivateKey
 
 	leaseExpiry atomic.Int64 // unix nanoseconds
+	// identity is the one of the last registration or renewal. It is ahead of
+	// the state file while a renewed lease cannot be saved, so the command
+	// stream and secret requests take the lease ID from here.
+	identity     atomic.Pointer[state.Identity]
+	leaseUnsaved atomic.Bool
 
 	// For the metrics textfile (ADR-0004).
 	recorder *metrics.Recorder
@@ -209,8 +214,10 @@ func (a *Agent) serve(ctx context.Context, client transport.Client, identity sta
 	dispDone := make(chan error, 1)
 	go func() { dispDone <- disp.Run(dispCtx) }()
 	online := make(chan struct{})
+	var reached atomic.Bool // the controller renewed the lease
 	if !offline {
 		close(online)
+		reached.Store(true)
 	}
 	start("lease", func(ctx context.Context) error {
 		current := identity
@@ -220,9 +227,17 @@ func (a *Agent) serve(ctx context.Context, client transport.Client, identity sta
 				return err
 			}
 			current = next
+			reached.Store(true)
 			a.logger.Info("controller reachable again", "agent_id", current.AgentID)
-			disp.Release(ctx)
-			close(online)
+			// Not here: Release waits for recovery, which waits for a
+			// writable state file, and the lease must be renewed meanwhile.
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if disp.Release(ctx); ctx.Err() == nil {
+					close(online)
+				}
+			}()
 		}
 		return a.keepLease(ctx, client, current)
 	})
@@ -243,11 +258,7 @@ func (a *Agent) serve(ctx context.Context, client transport.Client, identity sta
 	wg.Wait()
 	stopDispatch()
 	dispErr := <-dispDone
-	select {
-	case <-online:
-		renewed = true
-	default:
-	}
+	renewed = reached.Load()
 	if cause := context.Cause(runCtx); cause != nil && !errors.Is(cause, context.Canceled) {
 		return renewed, errors.Join(cause, dispErr)
 	}
@@ -316,6 +327,7 @@ func (a *Agent) register(ctx context.Context, client transport.Client, requestID
 	}); err != nil {
 		return state.Identity{}, permanent(fmt.Errorf("persist identity: %w", err))
 	}
+	a.identity.Store(&identity)
 	a.recorder.LeaseRenewed(time.Now())
 	return identity, nil
 }
@@ -339,6 +351,7 @@ func (a *Agent) renew(ctx context.Context, client transport.Client, identity sta
 		switch response.Error.Code {
 		case agentv1.ErrorUnknownAgent, agentv1.ErrorLeaseRevoked:
 			a.leaseExpiry.Store(0) // take no more commands
+			a.identity.Store(nil)
 			if err := a.store.Update(func(doc *state.Document) error {
 				if a.cfg.LocalConvergence {
 					dispatch.ForgetIdentity(doc, a.disp.Load() != nil, time.Now().UTC())
@@ -346,7 +359,9 @@ func (a *Agent) renew(ctx context.Context, client transport.Client, identity sta
 				doc.Identity = nil
 				return nil
 			}); err != nil {
-				return state.Identity{}, permanent(err)
+				// The rejection stands. After a restart the identity is back
+				// and the first renewal refuses it again.
+				a.logger.Error("cannot clear the rejected identity from the state file", "error", err)
 			}
 			return state.Identity{}, permanent(ErrReenrollmentRequired)
 		}
@@ -358,9 +373,17 @@ func (a *Agent) renew(ctx context.Context, client transport.Client, identity sta
 	identity.LeaseID = response.Lease.LeaseID
 	identity.LeaseExpiresAt = response.Lease.ExpiresAt
 	identity.HeartbeatIntervalMillis = response.Lease.HeartbeatIntervalMillis
+	// A lease that cannot be saved (a full disk) is used from memory and saved
+	// with a later renewal. Nothing is executed or acknowledged meanwhile:
+	// that needs a write too.
 	if err := a.store.Update(func(doc *state.Document) error { doc.Identity = &identity; return nil }); err != nil {
-		return state.Identity{}, permanent(fmt.Errorf("persist lease: %w", err))
+		if !a.leaseUnsaved.Swap(true) {
+			a.logger.Warn("cannot save the renewed lease; keeping it in memory and saving it at a later renewal", "error", err)
+		}
+	} else if a.leaseUnsaved.Swap(false) {
+		a.logger.Info("renewed lease saved again")
 	}
+	a.identity.Store(&identity)
 	a.leaseExpiry.Store(identity.LeaseExpiresAt.UnixNano())
 	a.recorder.LeaseRenewed(time.Now())
 	return identity, nil
@@ -465,7 +488,7 @@ func (a *Agent) consume(ctx context.Context, client transport.Client, disp *disp
 
 // serveStream runs one command stream until it ends.
 func (a *Agent) serveStream(ctx context.Context, client transport.Client, disp *dispatch.Dispatcher) error {
-	identity := a.store.Snapshot().Identity
+	identity := a.identity.Load()
 	if identity == nil {
 		return errors.New("agent has no identity")
 	}
@@ -547,7 +570,7 @@ type secretSource struct {
 }
 
 func (s *secretSource) Secrets(ctx context.Context, commandID string) ([]byte, error) {
-	identity := s.agent.store.Snapshot().Identity
+	identity := s.agent.identity.Load()
 	if identity == nil {
 		return nil, errors.New("the agent is not registered")
 	}
