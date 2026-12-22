@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — Stale comments and a removed setting no longer mentioned
+
+- **Why:** the docs and the unit named `MACHINARCHY_AGENT_DRAIN_TIMEOUT`, which the agent refuses; one comment named NATS credentials; the comment of `valueOrFile` stood above `enrollmentToken`.
+- **Changed:** comments and documentation text only; no behaviour change.
+- **Files:** `docs/configuration.md`, `deployments/systemd/machinarchy-agent.service`, `internal/capabilities/services.go`, `internal/config/config.go`, `ChangeLogAI.md`.
+- **Checks run:** `gofmt -l`, `go build ./...`, `go test ./internal/config/... ./internal/capabilities/...`, `golangci-lint run` on both packages, `make deployment-check`, `grep -rn DRAIN_TIMEOUT docs deployments` (no match). `make check` passed (systemd unit verification skipped: no `systemd-analyze`).
+
 ## 2026-12-22 — Released changelog entries are under version headings
 
 - **Why:** every entry since the first release was still under `## Unreleased`.
