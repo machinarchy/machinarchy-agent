@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — Roadmap moved to `.plan/PLAN.md`
+
+- **Why:** the same AI workflow layout as the controller repository.
+- **Changed:** the roadmap path in `AGENTS.md`. Local-only, not in Git: the plan moved, `/next` and `/roadmap` updated, `/review` added.
+- **Files:** `AGENTS.md`, `ChangeLogAI.md`.
+- **Checks run:** search for old `PLAN.md` paths. No code checks (documentation only).
+
 ## 2026-12-22 — Local convergence survives an offline restart (ADR-0015 amendment)
 
 - **Why:** after a restart no catalog ran until a lease renewal succeeded.
