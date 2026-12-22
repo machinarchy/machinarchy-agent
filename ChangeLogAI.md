@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — Released changelog entries are under version headings
+
+- **Why:** every entry since the first release was still under `## Unreleased`.
+- **Changed:** `CHANGELOG.md` entries are grouped under the first `v*` tag that contains their commit, newest first, dated by the tagged commit; no entry reworded or removed. `## Unreleased` is empty. No user-visible change.
+- **Files:** `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** script comparing each entry's heading with the first tag whose `CHANGELOG.md` holds its first line (no mismatch); script comparing non-heading lines before and after (same set). Docs only: no build or tests run.
+
 ## 2026-12-22 — `AGENTS.md` no longer mentions NATS as the transport
 
 - **Why:** the `internal/app` row and Required checks described a NATS transport; the agent uses the gRPC gateway.
