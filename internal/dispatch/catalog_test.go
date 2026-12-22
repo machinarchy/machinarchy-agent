@@ -111,7 +111,7 @@ func (c *convergence) install(raw []byte) agentv1.Result {
 // runs triggers the scheduler and waits until the forwarder has seen n runs.
 func (c *convergence) runs(n int) {
 	c.t.Helper()
-	c.disp.runDue()
+	c.disp.runDue(context.Background())
 	deadline := time.Now().Add(2 * time.Second)
 	for len(c.fwd.calls()) < n {
 		if time.Now().After(deadline) {
@@ -149,7 +149,7 @@ func (c *convergence) settle() {
 // tick moves the clock and runs what is due, to the end.
 func (c *convergence) tick(d time.Duration) {
 	c.clock.Advance(d)
-	c.disp.runDue()
+	c.disp.runDue(context.Background())
 	c.settle()
 }
 

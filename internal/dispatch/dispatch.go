@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/internal/capabilities"
@@ -56,6 +57,10 @@ type Options struct {
 	ControllerKeys   []ed25519.PublicKey
 	// ScheduleTick is how often due catalog runs are looked for.
 	ScheduleTick time.Duration
+	// Offline starts the dispatcher while the controller has not renewed the
+	// lease: only catalog runs execute and nothing is sent until Release
+	// (ADR-0015 amendment).
+	Offline bool
 }
 
 // Dispatcher runs operations. Create with New and drive with Run.
@@ -73,6 +78,14 @@ type Dispatcher struct {
 	mu        sync.Mutex
 	accepting bool
 	running   map[string]*execution
+	// held are the commands recovered by an offline start; they wait for
+	// Release.
+	held map[string]bool
+
+	offline atomic.Bool
+	// bound is set when the stored identity is this dispatcher's and catalogs
+	// are on: once that identity is forgotten, nothing more starts.
+	bound bool
 
 	// lastRuns is when each catalog last ran, by catalog ID. It is read and
 	// written only inside store.Update, which serialises its callers. It is not
@@ -109,12 +122,74 @@ func New(store *state.Store, registry *capabilities.Registry, publisher Publishe
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Dispatcher{
+	identity := store.Snapshot().Identity
+	d := &Dispatcher{
 		opts: opts, store: store, registry: registry, publisher: publisher,
 		logger: logger.With("component", "dispatch"),
 		queue:  make(chan string, opts.QueueSize), wake: make(chan struct{}, 1), ready: make(chan struct{}),
 		running: map[string]*execution{}, lastRuns: map[string]time.Time{},
-	}, nil
+		bound: opts.LocalConvergence && identity != nil && identity.AgentID == opts.AgentID,
+	}
+	d.offline.Store(opts.Offline)
+	return d, nil
+}
+
+// Release ends an offline start, after the controller renewed the lease: the
+// outbox is sent first, then the held commands are queued. Call it before the
+// first command is consumed.
+func (d *Dispatcher) Release(ctx context.Context) {
+	select {
+	case <-d.ready:
+	case <-ctx.Done():
+		return
+	}
+	d.offline.Store(false)
+	d.publishPending(ctx)
+	d.mu.Lock()
+	held := d.held
+	d.held = nil
+	d.mu.Unlock()
+	for id := range held {
+		if !d.enqueue(ctx, id) {
+			return // still queued on disk; recovered on the next start
+		}
+	}
+}
+
+// enqueue hands an operation to the workers, unless ctx ends first. The queue
+// can be briefly full only when held commands are released over catalog runs.
+func (d *Dispatcher) enqueue(ctx context.Context, id string) bool {
+	select {
+	case d.queue <- id:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// forgotten reports that the identity this dispatcher runs for is gone.
+func (d *Dispatcher) forgotten(doc *state.Document) bool {
+	return d.bound && (doc.Identity == nil || doc.Identity.AgentID != d.opts.AgentID)
+}
+
+// ForgetIdentity applies a rejected identity inside a state update (ADR-0015
+// amendment A4): the identity and all catalogs go, and queued operations are
+// cancelled. Operations marked running are left to a live dispatcher; without
+// one they are leftovers of a stop and end as unknown.
+func ForgetIdentity(doc *state.Document, live bool, now time.Time) {
+	if doc.Identity == nil {
+		return
+	}
+	agentID := doc.Identity.AgentID
+	for _, op := range doc.Operations {
+		switch {
+		case op.Phase == state.PhaseQueued:
+			finish(agentID, op, agentv1.StatusCancelled, agentv1.CodeCancelled, nil, now)
+		case op.Phase == state.PhaseRunning && !live:
+			finish(agentID, op, agentv1.StatusUnknown, agentv1.CodeAgentRestarted, nil, now)
+		}
+	}
+	doc.Identity, doc.Catalogs = nil, map[string]*state.Catalog{}
 }
 
 // Run recovers persisted operations, executes queued work and publishes
@@ -232,6 +307,22 @@ func (d *Dispatcher) recover() error {
 			return err
 		}
 	}
+	if d.offline.Load() {
+		// Only catalog runs execute before the controller is back.
+		operations := d.store.Snapshot().Operations
+		runs := requeue[:0]
+		d.mu.Lock()
+		d.held = map[string]bool{}
+		for _, id := range requeue {
+			if operations[id].CatalogID == "" {
+				d.held[id] = true
+			} else {
+				runs = append(runs, id)
+			}
+		}
+		d.mu.Unlock()
+		requeue = runs
+	}
 	for _, id := range requeue {
 		d.queue <- id
 	}
@@ -267,6 +358,9 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 	var notice *agentv1.Result
 	err := d.store.Update(func(doc *state.Document) error {
 		enqueue, cancelRunning, notice = "", false, nil
+		if d.forgotten(doc) {
+			return ErrNotAccepting
+		}
 		if _, seen := doc.SeenCommands[cmd.CommandID]; seen {
 			return errDuplicate
 		}
@@ -371,12 +465,16 @@ func pending(doc *state.Document) int {
 }
 
 func (d *Dispatcher) finish(op *state.Operation, status agentv1.OperationStatus, code string, output json.RawMessage, now time.Time) {
+	finish(d.opts.AgentID, op, status, code, output, now)
+}
+
+func finish(agentID string, op *state.Operation, status agentv1.OperationStatus, code string, output json.RawMessage, now time.Time) {
 	completed := now
 	op.Phase = state.PhaseDone
 	op.Input, op.Envelope = nil, nil
 	op.SecretsCommandID, op.SecretBindings = "", nil
 	op.Result = &agentv1.Result{
-		ProtocolVersion: agentv1.ProtocolVersion, AgentID: d.opts.AgentID, OperationID: op.OperationID,
+		ProtocolVersion: agentv1.ProtocolVersion, AgentID: agentID, OperationID: op.OperationID,
 		Capability: op.Capability, Status: status, Code: code, Output: output,
 		AcceptedAt: op.AcceptedAt, StartedAt: op.StartedAt, CompletedAt: &completed,
 		CatalogID: op.CatalogID, CatalogRevision: op.CatalogRevision, DroppedResults: op.DroppedResults,
@@ -420,7 +518,7 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 	var start bool
 	err := d.store.Update(func(doc *state.Document) error {
 		current := doc.Operations[id]
-		if current == nil || current.Phase != state.PhaseQueued {
+		if current == nil || current.Phase != state.PhaseQueued || d.forgotten(doc) {
 			return nil
 		}
 		if !current.ExpiresAt.After(now) {
@@ -523,18 +621,25 @@ func (d *Dispatcher) outbox(ctx context.Context) {
 }
 
 // publishPending sends every unacknowledged terminal result. Delivery is
-// at-least-once; the controller must upsert by operation ID.
+// at-least-once; the controller must upsert by operation ID. Results of a
+// previous identity go last, so a controller that refuses them blocks nothing.
+// Nothing is sent after an offline start until Release.
 func (d *Dispatcher) publishPending(ctx context.Context) {
+	if d.offline.Load() {
+		return
+	}
 	doc := d.store.Snapshot()
-	for _, op := range doc.Operations {
-		if op.Result == nil || op.ResultAcked {
-			continue
-		}
-		if err := d.publisher.PublishResult(ctx, *op.Result); err != nil {
-			if ctx.Err() == nil {
-				d.logger.Warn("result publish failed; will retry", "operation_id", op.OperationID, "error", err)
+	for _, current := range []bool{true, false} {
+		for _, op := range doc.Operations {
+			if op.Result == nil || op.ResultAcked || (op.Result.AgentID == d.opts.AgentID) != current {
+				continue
 			}
-			return
+			if err := d.publisher.PublishResult(ctx, *op.Result); err != nil {
+				if ctx.Err() == nil {
+					d.logger.Warn("result publish failed; will retry", "operation_id", op.OperationID, "error", err)
+				}
+				return
+			}
 		}
 	}
 }
@@ -544,7 +649,7 @@ func (d *Dispatcher) scheduler(ctx context.Context) {
 	ticker := time.NewTicker(d.opts.ScheduleTick)
 	defer ticker.Stop()
 	for {
-		d.runDue()
+		d.runDue(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -553,14 +658,16 @@ func (d *Dispatcher) scheduler(ctx context.Context) {
 	}
 }
 
-func (d *Dispatcher) runDue() {
+func (d *Dispatcher) runDue(ctx context.Context) {
 	due, err := d.scheduleLocal(d.opts.Now().UTC())
 	if err != nil {
 		d.logger.Error("cannot schedule catalog runs", "error", err)
 		return
 	}
 	for _, id := range due {
-		d.queue <- id // capacity is guaranteed by the pending() check in scheduleLocal
+		if !d.enqueue(ctx, id) {
+			return
+		}
 	}
 	if len(due) > 0 {
 		d.notifyOutbox()

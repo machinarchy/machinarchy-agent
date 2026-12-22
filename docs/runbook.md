@@ -122,8 +122,20 @@ Operations that were running when the agent stopped are reported `unknown`
 on restart and never run again: check the host before retrying. Results not
 yet acknowledged by the controller are republished.
 
+## Controller unreachable at start
+
+With local convergence on, an enrolled agent asks the controller once. Without
+an answer it logs `controller unreachable; running catalogs with the stored
+identity` and keeps renewing: stored catalogs run until they expire, commands
+accepted before the restart wait, and nothing is sent. `controller reachable
+again` marks the first renewal, after which results go out and commands resume.
+With local convergence off the agent waits for the controller.
+
 ## Revocation
 
 When an owner revokes the agent, its next lease renewal fails with
 `lease_revoked`; the agent clears its identity and stops. It cannot enrol
-again with the same key.
+again with the same key. With local convergence on it also forgets every
+catalog and cancels queued operations. An agent that is revoked while it
+restarts offline applies its catalogs until the controller answers or they
+expire, at most 24 hours after signing.

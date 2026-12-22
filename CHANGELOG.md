@@ -7,6 +7,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- Local convergence survives an offline restart: an enrolled agent that starts
+  while the controller is unreachable runs its due, unexpired catalogs instead
+  of waiting. Commands still wait for a renewed lease. A rejected identity now
+  also forgets all catalogs and cancels queued operations (ADR-0015 amendment).
 - Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix GO-2026-7052,
   GO-2026-7051 and GO-2026-7038.
 - Local convergence no longer starts two runs of a catalog within one replay

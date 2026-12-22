@@ -129,7 +129,8 @@ func (d *Dispatcher) scheduleLocal(now time.Time) ([]string, error) {
 			if last, ran := d.lastRuns[catalog.CatalogID]; ran && replayWindow(catalog, last) == replayWindow(catalog, now) {
 				continue // the root service would refuse it; a later tick runs it
 			}
-			if pending(doc) >= cap(d.queue) {
+			// Held commands do not take the room of catalog runs.
+			if pending(doc)-d.heldCount() >= cap(d.queue) {
 				continue // try again at the next tick
 			}
 			d.makeRoomForResult(doc)
@@ -148,6 +149,12 @@ func (d *Dispatcher) scheduleLocal(now time.Time) ([]string, error) {
 		return nil
 	})
 	return due, err
+}
+
+func (d *Dispatcher) heldCount() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.held)
 }
 
 // forgetLastRuns drops the run times of catalogs no longer held.

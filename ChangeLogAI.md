@@ -1,5 +1,33 @@
 # AI Change Log
 
+## 2026-12-22 — Roadmap moved to `.plan/PLAN.md`
+
+- **Why:** the same AI workflow layout as the controller repository.
+- **Changed:** the roadmap path in `AGENTS.md`. Local-only, not in Git: the plan moved, `/next` and `/roadmap` updated, `/review` added.
+- **Files:** `AGENTS.md`, `ChangeLogAI.md`.
+- **Checks run:** search for old `PLAN.md` paths. No code checks (documentation only).
+
+## 2026-12-22 — Local convergence survives an offline restart (ADR-0015 amendment)
+
+- **Why:** after a restart no catalog ran until a lease renewal succeeded.
+- **Changed:** with local convergence on, one renewal attempt at start, then an offline dispatcher that runs only catalogs and sends nothing until a renewal (`Options.Offline`, `Release`); a rejected identity clears identity and catalogs and cancels queued operations (`ForgetIdentity`); results of a previous identity are sent last. No wire or state-file format change.
+- **Files:** `internal/app/{app.go,offline_test.go}`, `internal/dispatch/{dispatch,catalog,catalog_test,offline_test}.go`, `internal/fakecontroller/fakecontroller.go` (`RenewError`), `docs/{runbook,protocol}.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check`.
+
+## 2026-12-22 — ADR-0015 amendment accepted
+
+- **Why:** the owner accepted the amendment (restart while the controller is unreachable) as written.
+- **Changed:** its status, from Proposed to Accepted. Not implemented yet.
+- **Files:** `docs/architecture/decisions/ADR-0015-local-convergence.md`, `ChangeLogAI.md`.
+- **Checks run:** review of the diff. No code checks (documentation only).
+
+## 2026-12-22 — Proposed ADR-0015 amendment: restart while the controller is unreachable
+
+- **Why:** after a restart the agent runs no catalog until a lease renewal succeeds, contrary to ADR-0015 D8.
+- **Changed:** amendment section, marked Proposed; no code.
+- **Files:** `docs/architecture/decisions/ADR-0015-local-convergence.md`, `ChangeLogAI.md`.
+- **Checks run:** review of the diff against the step's acceptance list. No code checks (documentation only).
+
 ## 2026-12-14 — Go 1.27.5 and golang.org/x/net 0.64.0
 
 - **Why:** CI `govulncheck` failed on GO-2026-7052, GO-2026-7051 and GO-2026-7038 (standard library and `x/net`).
