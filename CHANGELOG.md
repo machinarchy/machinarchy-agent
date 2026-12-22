@@ -7,6 +7,11 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- A task forwarded to the root executor now gets the timeout it was signed for.
+  It was cut at `MACHINARCHY_AGENT_OPERATION_TIMEOUT` (default 5 min) plus
+  15 s, so a long package install ended as `privileged_reply_lost` while it went
+  on as root. That setting now limits only what the agent runs itself: a host
+  that set it low no longer limits forwarded tasks by it.
 - A result that cannot be saved when an operation ends is saved and sent once
   the disk has room again, instead of being reported as `unknown` after the next
   restart. An operation whose start cannot be saved now runs later, or ends

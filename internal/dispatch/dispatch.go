@@ -38,9 +38,10 @@ type Publisher interface {
 
 // Options configures limits and timing.
 type Options struct {
-	AgentID             string
-	Workers             int
-	QueueSize           int
+	AgentID   string
+	Workers   int
+	QueueSize int
+	// MaxOperationTimeout limits what the agent runs itself, not forwarded tasks.
 	MaxOperationTimeout time.Duration
 	MaxOutputBytes      int
 	ShutdownTimeout     time.Duration

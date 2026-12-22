@@ -87,7 +87,7 @@ Task outcomes are in `ROOT/exec/tasks.log`.
 | `wrong_target` | `/etc/machinarchy/executor/host-id` is not this host's ID. |
 | `bad_signature` | `trusted-keys` lacks the controller's current key. |
 | `unavailable` | `trusted-keys` or `host-id` is missing, malformed, or not root-owned and closed to others; the journal says which. |
-| `privileged_reply_lost` | The outcome is unknown: check the host before retrying. Also seen when 8 tasks already run. |
+| `privileged_reply_lost` | The outcome is unknown: check the host before retrying. Also seen when 8 tasks already run, or when the service did not answer within the signed timeout plus 15 s. |
 
 ## Custom facts
 

@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-22 — A forwarded task gets the time it was signed for
+
+- **Why:** the agent cut a forwarded task at its own operation limit plus 15 s and reported `unknown` while the change went on as root.
+- **Changed:** forwarded tasks are waited for the signed timeout plus 15 s; the local limit applies only to what the agent runs itself. No wire or state-file format change.
+- **Files:** `internal/dispatch/{privileged.go,privileged_test.go,dispatch.go}`, `docs/{configuration,protocol,runbook}.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `go test -race ./internal/dispatch/... ./internal/rootexec/...`, `make check` (systemd unit verification skipped: no `systemd-analyze`); a temporary test in an offline Debian 12 container (dispatcher → root executor service, default limits, `config.apply` of a package with a 330 s postinst) succeeded after 5m30s; not through a controller.
+
 ## 2026-12-22 — An unsaved start or result is saved later
 
 - **Why:** one failed write lost a finished result, or left a queued operation that neither ran nor expired, until a restart.
