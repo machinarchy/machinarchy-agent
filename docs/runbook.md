@@ -47,9 +47,10 @@ signals over time (`docs/configuration.md#metrics`).
   room it starts and acknowledges no command; they are delivered again. One
   command still acts: `cancel` stops a running operation at once and keeps a
   queued one from starting; its `cancelled` result is saved and sent once there
-  is room. The controller sends the oldest command first, so a request that is
-  still waiting to be saved holds a later `cancel` back until that request
-  expires. If the agent is restarted before the cancel is saved, a queued
+  is room. The controller sends the oldest command first, so an older command that
+  cannot be saved holds a later `cancel` back until the controller gives that
+  command up after 5 sends (up to a few minutes each). The `cancel` is valid for
+  5 minutes by default; if it expires first, stop the work on the host. If the agent is restarted before the cancel is saved, a queued
   operation may still start. An
   operation that was already running ends as usual and its result is saved and
   sent once there is room (`cannot record operation result`); if the agent is
