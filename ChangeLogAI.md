@@ -1,5 +1,11 @@
 # AI Change Log
 
+## 2026-12-23 — ADR-0015 A6 no longer awaits approval
+
+- **Why:** the sentence was merged with #55 on 2026-12-22 and is in 0.13.4, but still said "awaiting owner approval". The owner confirms the wording by merging this branch.
+- **Files:** `docs/architecture/decisions/ADR-0015-local-convergence.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (systemd unit verification skipped: no `systemd-analyze`).
+
 ## 2026-12-23 — Only a tested commit is released; images are tagged after the scan
 
 - **Why:** the release pull request and its merge both skipped every check, and `docker.yml` pushed the version tag and `latest` before the scan.
