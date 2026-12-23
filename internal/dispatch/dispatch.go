@@ -92,6 +92,9 @@ type Dispatcher struct {
 	// first.
 	queue   []string
 	running map[string]*execution
+	// unsaved are the operations cancelled while the cancel could not be
+	// recorded (a full disk); they must not start meanwhile. Not persisted.
+	unsaved map[string]bool
 	// held are the commands recovered by an offline start; they wait for
 	// Release.
 	held []string
@@ -142,7 +145,8 @@ func New(store *state.Store, registry *capabilities.Registry, publisher Publishe
 		logger: logger.With("component", "dispatch"),
 		work:   make(chan struct{}, 1), wake: make(chan struct{}, 1), ready: make(chan struct{}),
 		stopping: make(chan struct{}),
-		running:  map[string]*execution{}, lastRuns: map[string]time.Time{},
+		running:  map[string]*execution{},
+		unsaved:  map[string]bool{}, lastRuns: map[string]time.Time{},
 		bound: opts.LocalConvergence && identity != nil && identity.AgentID == opts.AgentID,
 	}
 	d.offline.Store(opts.Offline)
@@ -439,10 +443,11 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 	now := d.opts.Now().UTC()
 	var enqueue string
 	var cancelRunning bool
+	var cancelTarget bool // a cancel names an unfinished operation
 	var notice *agentv1.Result
 	d.queueMu.Lock()
 	err := d.store.Update(func(doc *state.Document) error {
-		enqueue, cancelRunning, notice = "", false, nil
+		enqueue, cancelRunning, cancelTarget, notice = "", false, false, nil
 		if d.forgotten(doc) {
 			return ErrNotAccepting
 		}
@@ -496,7 +501,7 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 			if op == nil || op.Phase == state.PhaseDone {
 				return nil
 			}
-			op.CancelRequested = true
+			op.CancelRequested, cancelTarget = true, true
 			if op.Phase == state.PhaseQueued {
 				d.finish(op, agentv1.StatusCancelled, agentv1.CodeCancelled, nil, now)
 			} else {
@@ -522,13 +527,22 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 		return nil
 	}
 	if err != nil {
+		// A cancel acts even if it cannot be recorded: a full disk must not
+		// keep work running. The error leaves it unacknowledged, so it comes
+		// again and is recorded once there is room.
+		if cancelTarget {
+			d.mu.Lock()
+			d.unsaved[cmd.OperationID] = true
+			d.stopRunning(cmd.OperationID)
+			d.mu.Unlock()
+		}
 		return fmt.Errorf("persist command %s: %w", cmd.CommandID, err)
 	}
-	if cancelRunning {
+	if cancelTarget {
 		d.mu.Lock()
-		if exec := d.running[cmd.OperationID]; exec != nil {
-			exec.cancelledByOp = true
-			exec.cancel()
+		delete(d.unsaved, cmd.OperationID) // recorded now
+		if cancelRunning {
+			d.stopRunning(cmd.OperationID)
 		}
 		d.mu.Unlock()
 	}
@@ -542,6 +556,15 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 }
 
 var errDuplicate = errors.New("duplicate command")
+
+// stopRunning cancels the execution of an operation, if it has one. The caller
+// holds mu.
+func (d *Dispatcher) stopRunning(id string) {
+	if exec := d.running[id]; exec != nil {
+		exec.cancelledByOp = true
+		exec.cancel()
+	}
+}
 
 // pending counts operations that are queued or running.
 func pending(doc *state.Document) int {
@@ -603,6 +626,7 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 	defer func() {
 		d.mu.Lock()
 		delete(d.running, id)
+		delete(d.unsaved, id) // recorded, or lost with this process
 		d.mu.Unlock()
 	}()
 
@@ -615,6 +639,13 @@ func (d *Dispatcher) execute(execCtx context.Context, id string) {
 			return nil
 		}
 		now := d.opts.Now().UTC()
+		d.mu.Lock()
+		cancelled := d.unsaved[id]
+		d.mu.Unlock()
+		if cancelled {
+			d.finish(current, agentv1.StatusCancelled, agentv1.CodeCancelled, nil, now)
+			return nil
+		}
 		if !current.ExpiresAt.After(now) {
 			d.finish(current, agentv1.StatusRejected, agentv1.CodeExpired, nil, now)
 			return nil

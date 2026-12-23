@@ -176,3 +176,69 @@ func TestUnsavedCatalogRunIsCountedOnce(t *testing.T) {
 	}
 	t.Fatal("no catalog")
 }
+
+// cancelUnsaved sends a cancel while the state cannot be written.
+func (h *harness) cancelUnsaved(cmd agentv1.Command) {
+	h.t.Helper()
+	if err := h.disp.Handle(context.Background(), cmd); err == nil {
+		h.t.Fatal("an unsaved cancel was accepted; it would be acknowledged")
+	}
+}
+
+func TestCancelStopsRunningWorkWhileSavingFails(t *testing.T) {
+	skipAsRoot(t)
+	started, stopped := make(chan struct{}, 1), make(chan struct{})
+	capability := capabilities.Func(func(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		close(stopped)
+		return nil, ctx.Err()
+	})
+	h := newHarness(t, capabilities.NewStatic(map[string]capabilities.Capability{"test.blocking": capability}), nil)
+	h.handle(request("op-1", "test.blocking", `{}`))
+	<-started
+	h.writable(false)
+	t.Cleanup(func() { h.writable(true) })
+
+	// Only a cancel acts without a save.
+	h.cancelUnsaved(control(agentv1.CommandResultAck, "op-1"))
+	select {
+	case <-stopped:
+		t.Fatal("stopped by something other than a cancel")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	cancel := control(agentv1.CommandOperationCancel, "op-1")
+	h.cancelUnsaved(cancel)
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("the work did not stop")
+	}
+	h.writable(true)
+	h.pub.waitFor(t, "op-1", agentv1.StatusCancelled)
+	h.handle(cancel) // redelivered: changes nothing
+	if op := h.store.Snapshot().Operations["op-1"]; op.Result.Status != agentv1.StatusCancelled {
+		t.Fatalf("result = %+v", op.Result)
+	}
+}
+
+func TestUnsavedCancelKeepsQueuedWorkFromStarting(t *testing.T) {
+	skipAsRoot(t)
+	g := newGated()
+	h := g.harness(t)
+	h.handle(request("first", "test.gated", `{}`))
+	<-g.started
+	h.handle(request("second", "test.gated", `{}`))
+	h.writable(false)
+	t.Cleanup(func() { h.writable(true) })
+	h.cancelUnsaved(control(agentv1.CommandOperationCancel, "second"))
+	close(g.release)
+	time.Sleep(200 * time.Millisecond)
+	// The cancel is not delivered again: the worker alone must honor it.
+	h.writable(true)
+	h.pub.waitFor(t, "second", agentv1.StatusCancelled)
+	if g.runs.Load() != 1 {
+		t.Fatalf("runs = %d", g.runs.Load())
+	}
+}

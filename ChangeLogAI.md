@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-23 — A cancel works while the disk is full
+
+- **Why:** a command was saved before anything acted on it, so with a full disk a cancel did nothing and the work went on.
+- **Changed:** when the save fails, a cancel still stops the running execution and marks the operation in memory so that a queued one does not start. The command stays unacknowledged. No wire or state-file change.
+- **Files:** `internal/dispatch/{dispatch.go,disk_test.go}`, `docs/{protocol.md,runbook.md,security.md}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the two new tests failed before the change; `go test -race -count=10 -run Cancel ./internal/dispatch/`, `go test -race ./internal/dispatch/... ./internal/app/...`, `make check` (systemd unit verification skipped: no `systemd-analyze`); security review of the diff, no findings.
+
 ## 2026-12-22 — Stale comments and a removed setting no longer mentioned
 
 - **Why:** the docs and the unit named `MACHINARCHY_AGENT_DRAIN_TIMEOUT`, which the agent refuses; one comment named NATS credentials; the comment of `valueOrFile` stood above `enrollmentToken`.

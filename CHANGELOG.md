@@ -5,6 +5,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Fixed
+
+- A running task can be cancelled while the disk is full. The cancel stops the
+  work at once, or keeps a queued task from starting; the result is sent once
+  there is room.
+
 ## 0.13.4 - 2026-12-22
 
 ### Fixed
