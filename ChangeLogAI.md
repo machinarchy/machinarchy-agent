@@ -1,5 +1,25 @@
 # AI Change Log
 
+## 2026-12-23 — ADR-0015 A6 no longer awaits approval
+
+- **Why:** the sentence was merged with #55 on 2026-12-22 and is in 0.13.4, but still said "awaiting owner approval". The owner confirms the wording by merging this branch.
+- **Files:** `docs/architecture/decisions/ADR-0015-local-convergence.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` (systemd unit verification skipped: no `systemd-analyze`).
+
+## 2026-12-23 — Only a tested commit is released; images are tagged after the scan
+
+- **Why:** the release pull request and its merge both skipped every check, and `docker.yml` pushed the version tag and `latest` before the scan.
+- **Changed:** every push runs every check; a `prepare` job stops a release of any other commit than the tested one; images are pushed by digest, scanned, signed, then tagged. Same approach as machinarchy 118.1, without its binaries-before-release change.
+- **Files:** `.github/workflows/{ci,release,docker}.yml`, `.github/WORKFLOWS.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** actionlint v1.7.12 (after quoting one variable in `ci.yml`), the `prepare` script with a fake `gh` (four cases), `make check` (systemd unit verification skipped: no `systemd-analyze`). `zizmor` 1.33.1 (offline) reports the same five findings as before the change (three Dependabot cooldown, two `self-repository`) and none with machinarchy's rules. Not run: the workflows on GitHub, image tagging against a registry.
+
+## 2026-12-23 — A cancel works while the disk is full
+
+- **Why:** a command was saved before anything acted on it, so with a full disk a cancel did nothing and the work went on.
+- **Changed:** when the save fails, a cancel still stops the running execution and marks the operation in memory so that a queued one does not start. The command stays unacknowledged. No wire or state-file change.
+- **Files:** `internal/dispatch/{dispatch.go,disk_test.go}`, `docs/{protocol.md,runbook.md,security.md}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the two new tests failed before the change; `go test -race -count=10 -run Cancel ./internal/dispatch/`, `go test -race ./internal/dispatch/... ./internal/app/...`, `make check` (systemd unit verification skipped: no `systemd-analyze`); security review of the diff, no findings.
+
 ## 2026-12-22 — Stale comments and a removed setting no longer mentioned
 
 - **Why:** the docs and the unit named `MACHINARCHY_AGENT_DRAIN_TIMEOUT`, which the agent refuses; one comment named NATS credentials; the comment of `valueOrFile` stood above `enrollmentToken`.

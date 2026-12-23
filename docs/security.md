@@ -5,6 +5,7 @@
 | Boundary | Control |
 |---|---|
 | Controller → agent commands | Ed25519 signature by the pinned controller key, kind-bound signing input, addressee and validity-window checks (max 15 min), durable replay ledger, idempotent operation IDs |
+| Replay exception (`operation.cancel`) | A cancel acts even when it cannot be saved (a full disk), and is left unacknowledged. Signature, agent and expiry still apply, and a recorded command ID is still refused. Until it is saved it can be replayed until it expires (at most 15 minutes); it can only stop that one operation. No other command acts without a save. |
 | Agent enrollment | One-time enrollment token plus proof of possession of the agent key. The agent accepts only responses signed by the controller key, so a rogue responder cannot assign an identity. |
 | Agent → controller | Renewals and results are signed by the agent key recorded at enrollment. No bearer lease token exists. |
 | Transport | gRPC over TLS 1.2+ to the controller's agent gateway (https required in production, certificate always verified, optional private CA). When asked, the agent presents a self-signed client certificate for its identity key; whether one is required is a controller setting. The agent holds no broker address or credential; the gateway binds each command stream to the agent key and a live lease. |

@@ -24,7 +24,9 @@ env:
 jobs:
   # A pull request that changes only files no job uses skips verify, security
   # and distributions; ci-gate still reports. Keep the list narrow: release
-  # packaging copies docs/deployment/systemd.md and LICENSE. Pushes run all.
+  # packaging copies docs/deployment/systemd.md and LICENSE. Every push runs
+  # all, the merge of a Release Please pull request too: that pull request
+  # skips the checks, so the release commit is tested on the push.
   changes:
     name: Detect changes CI does not test
     runs-on: ubuntu-24.04
@@ -65,13 +67,10 @@ jobs:
   verify:
     name: Build, vet, lint, race tests, coverage
     needs: changes
-    # A release merge changes only the version: its pull request ran this job.
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -128,13 +127,10 @@ jobs:
   security:
     name: govulncheck, fuzz smoke
     needs: changes
-    # A release merge changes only the version: its pull request ran this job.
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -152,7 +148,7 @@ jobs:
             protocol/go.mod
 
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+        run: go install golang.org/x/vuln/cmd/govulncheck@"${GOVULNCHECK_VERSION}"
 
       - name: govulncheck (both modules)
         run: make vuln
@@ -163,13 +159,10 @@ jobs:
   distributions:
     name: Providers on the supported distributions (${{ matrix.arch }})
     needs: changes
-    # A release merge changes only the version: its pull request ran this job.
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -216,8 +209,8 @@ jobs:
 
   orchestrate-release:
     name: Evaluate and create semantic release
-    # The checks are skipped on a release merge, and a skipped need would skip
-    # this job too without the status functions.
+    # The status functions let a skipped need pass; no check is skipped on a
+    # push today.
     # A check that was cancelled on its own (not a failure()) must still block.
     if: >-
       !cancelled() && !failure() &&
@@ -241,7 +234,7 @@ jobs:
   publish-image:
     name: Container image
     needs: [verify, security, distributions, orchestrate-release]
-    # The checks are skipped on a release merge, hence the status functions.
+    # The status functions let a skipped need pass, as above.
     if: >-
       ${{
         !cancelled() && !failure() &&

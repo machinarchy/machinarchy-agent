@@ -5,6 +5,15 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Fixed
+
+- A release is made only from a commit that the same run has tested.
+- A container image gets its version tag and `latest` only after it has been
+  scanned and signed. An image that fails the scan stays untagged.
+- A running task can be cancelled while the disk is full. The cancel stops the
+  work at once, or keeps a queued task from starting; the result is sent once
+  there is room.
+
 ## 0.13.4 - 2026-12-22
 
 ### Fixed

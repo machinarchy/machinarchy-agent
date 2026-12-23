@@ -1,6 +1,6 @@
 # Pull requests build the image and check it. Publishing is called by ci.yml, so
-# it runs only after the checks pass: build with SBOM and provenance, scan the
-# pushed digest, then sign it. See .github/WORKFLOWS.md, "Container image".
+# it runs only after the checks pass: push by digest with SBOM and provenance,
+# scan that digest, sign it, and only then tag it. See .github/WORKFLOWS.md, "Container image".
 name: Container image
 
 on:
@@ -73,6 +73,7 @@ jobs:
     outputs:
       image: ${{ steps.meta.outputs.image }}
       digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,14 +130,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build and push image
+      # No tag here: sign-and-tag adds them after the scan and the signature.
+      - name: Build and push the image by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ steps.meta.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ steps.meta.outputs.commit }}
@@ -145,9 +146,9 @@ jobs:
           sbom: true
 
   scan:
-    name: Scan the published digest
+    name: Scan the pushed digest
     needs: publish
-    # The caller skips its checks on a release merge, which would skip this too.
+    # !cancelled() here and below: a skipped job further up must not skip these.
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -183,7 +184,7 @@ jobs:
           sarif_file: trivy-results.sarif
 
   sign:
-    name: Sign the published digest
+    name: Sign and tag the digest
     needs: [publish, scan]
     if: ${{ !cancelled() && needs.publish.result == 'success' && needs.scan.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -214,3 +215,20 @@ jobs:
           }
           cosign sign --yes "${IMAGE}@${DIGEST}"
           echo "Signed ${IMAGE}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Last: a version tag or latest only ever points to a scanned and signed
+      # image. Tagging a digest copies nothing and keeps the digest.
+      - name: Tag the scanned and signed image
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          TAGS: ${{ needs.publish.outputs.tags }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r tag; do
+            [[ -z "$tag" ]] || args+=(--tag "$tag")
+          done <<<"$TAGS"
+          [[ ${#args[@]} -gt 0 ]] || { echo "::error::No image tags to add."; exit 1; }
+          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"

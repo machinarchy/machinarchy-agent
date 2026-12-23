@@ -37,8 +37,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Check that a pending release is this commit
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      releasing: ${{ steps.pending.outputs.releasing || 'false' }}
+    steps:
+      - name: Create a read-only release App token
+        id: read_token
+        if: ${{ !inputs.dry_run }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-pull-requests: read
+
+      # Release Please tags the merge commit of a merged release pull request
+      # that still carries "autorelease: pending". Only this run's commit has
+      # passed the checks, so any other one stops the release here, before a
+      # tag exists (WORKFLOWS.md, "A release that failed").
+      - name: Find the release this commit publishes
+        id: pending
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ steps.read_token.outputs.token }}
+          BRANCH: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          numbers="$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/issues" \
+            -f state=closed -f labels='autorelease: pending' -f per_page=100 \
+            --jq '.[] | select(.pull_request.merged_at != null) | .number')"
+          releasing=false
+          for number in $numbers; do
+            pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+              --jq '.base.ref + " " + .merge_commit_sha')"
+            read -r base sha <<<"$pull"
+            [[ "$base" == "$BRANCH" ]] || continue
+            [[ "$sha" == "$GITHUB_SHA" ]] || {
+              echo "::error::Release pull request #$number was merged as $sha, but this run tested $GITHUB_SHA. See .github/WORKFLOWS.md, \"A release that failed\"."
+              exit 1
+            }
+            releasing=true
+          done
+          echo "releasing=$releasing" >> "$GITHUB_OUTPUT"
+
   release:
     name: Evaluate and create release with Release Please
+    needs: prepare
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -92,6 +140,10 @@ jobs:
           config-file: .github/release-please/config.${{ steps.channel.outputs.channel }}.json
           manifest-file: .github/release-please/manifest.${{ steps.channel.outputs.channel }}.json
           target-branch: ${{ github.ref_name }}
+          # Tag only the release that prepare found on this run's commit.
+          # Without this, a release pull request merged after prepare looked
+          # would be tagged by this run, before its own checks have run.
+          skip-github-release: ${{ needs.prepare.outputs.releasing != 'true' }}
 
   publish-assets:
     name: Build, package and upload the Linux archives and binaries
@@ -122,6 +174,10 @@ jobs:
           [[ -n "$RELEASE_TAG" && -n "$RELEASE_SHA" ]] || { echo "Missing Release Please tag or SHA output." >&2; exit 1; }
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]] || {
             echo "Unexpected release tag: $RELEASE_TAG" >&2
+            exit 1
+          }
+          [[ "$RELEASE_SHA" == "$GITHUB_SHA" ]] || {
+            echo "Release Please tagged $RELEASE_SHA, but this run tested $GITHUB_SHA." >&2
             exit 1
           }
           # The tag's suffix must match the branch it was released from.

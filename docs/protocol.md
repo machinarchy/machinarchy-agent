@@ -101,6 +101,9 @@ refuses such a response.
    - The controller de-duplicates on `command_id` when queueing.
    - The agent drops replays through a durable ledger and treats `operation_id`
      as the idempotency key.
+   - An agent that cannot save a command leaves it unacknowledged. An
+     `operation.cancel` still acts then: the operation is stopped or does not
+     start, and its result is sent once it can be saved.
 4. **Results.** The agent signs and sends with `SendResult`:
    - `accepted` as a best-effort notice;
    - one terminal status: `succeeded`, `failed`, `rejected`, `timed_out`,
