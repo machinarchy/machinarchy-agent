@@ -2,9 +2,9 @@
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), `distributions` (`make distro-test` on amd64 and arm64: each provider applied twice on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; image digests are bumped by hand in `scripts/test-distributions.sh`), then `orchestrate-release` on the three branches and `publish-image` (every `main` push; a release on `beta`/`alpha`). A push whose commit is `chore(<branch>): release …` skips the checks (the release pull request ran them) and only releases. A pull request that changes only untested files skips them too (see "Skipped pull requests") |
-| `release.yml` | called by `ci.yml` after the checks pass, or directly on a release merge | Release Please for the branch's channel; on a new release builds the Linux archives and bare static binaries, uploads them with `checksums.txt` and attests them |
-| `docker.yml` | pull requests touching the image; called by `ci.yml` | builds and checks the image (PRs); publishes, scans and signs it (see "Container image") |
+| `ci.yml` | pull requests; pushes to `main`, `beta`, `alpha` | `verify` (build, vet, lint, race tests, coverage, deployment checks), `security` (govulncheck on both modules, short fuzz of the protocol decoders), `distributions` (`make distro-test` on amd64 and arm64: each provider applied twice on Debian 12/13, Ubuntu 24.04/26.04 and Rocky 9; image digests are bumped by hand in `scripts/test-distributions.sh`), then `orchestrate-release` on the three branches and `publish-image` (every `main` push; a release on `beta`/`alpha`). Every push runs every check, the merge of a release pull request too, and only then releases. A pull request that changes only untested files skips them, so a release pull request does (see "Skipped pull requests") |
+| `release.yml` | called by `ci.yml` after the checks pass | `prepare` stops the run if a merged release pull request labelled `autorelease: pending` was merged as another commit than the one tested; then Release Please for the branch's channel, which creates a tag only when `prepare` found the release on this commit (`dry_run: true` skips both); on a new release builds the Linux archives and bare static binaries, uploads them with `checksums.txt` and attests them |
+| `docker.yml` | pull requests touching the image; called by `ci.yml` | builds and checks the image (PRs); pushes, scans, signs and tags it (see "Container image") |
 
 Every action is pinned by commit SHA (the tag is in a comment); Dependabot
 proposes bumps. golangci-lint includes the gosec rules, so there is no
@@ -23,20 +23,40 @@ check that no test, build or packaging step reads it.
 ## Container image
 
 `ci.yml` calls `docker.yml` only after `verify`, `security`, `distributions`
-and the release job succeed (on a release merge the first three are skipped); pushing a tag by hand publishes nothing. It pushes
-`linux/amd64` and `linux/arm64` with an SBOM and build provenance, scans that
-digest with Trivy (a CRITICAL or HIGH finding with a fix fails the run; unfixed
-ones are neither reported nor blocking), then signs it with Cosign (keyless). A `main` push without a release gets `sha-…`; a release gets its
-version and `sha-…`, and a stable one also moves `latest`.
+and the release job succeed; pushing a tag by hand publishes nothing. It pushes
+`linux/amd64` and `linux/arm64` by digest, with an SBOM and build provenance
+and without any tag, scans that digest with Trivy (a CRITICAL or HIGH finding
+with a fix fails the run; unfixed ones are neither reported nor blocking), signs
+it with Cosign (keyless), and only then adds the tags. A `main` push without a
+release gets `sha-…`; a release gets its version and `sha-…`, and a stable one
+also moves `latest`.
 
-The scan runs after the push, as in machinarchy: an image that fails it stays
-in the registry, with its tags, but unsigned. Verify before use:
+An image that fails the scan stays in the registry, untagged and unsigned. The
+GitHub Release and its archives already exist by then. Verify before use:
 
 ```bash
 cosign verify ghcr.io/machinarchy/machinarchy-agent:<tag> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/machinarchy/machinarchy-agent/\.github/workflows/docker\.yml@refs/heads/(main|beta|alpha)$'
 ```
+
+## A release that failed
+
+Merging a release pull request can end without a release. The pull request then
+keeps its label `autorelease: pending`.
+
+- **The failure was not in the code** (a flaky test, a registry outage): use
+  "Re-run failed jobs" on the run of the release commit.
+- **The code is broken**: merge the fix. The run of the fix then stops in
+  `prepare`, because Release Please would tag the broken commit. Replace the
+  label of the broken release pull request with `autorelease: tagged` and re-run
+  the failed job. That version is never published; Release Please proposes the
+  next one. This has not been tried yet: check the version of that next release
+  pull request before merging it.
+
+Do not push to the branch between merging a release pull request and the end of
+its run: the later run stops in `prepare`, and if the release run is replaced in
+the queue, re-run it.
 
 ## Required repository secrets
 
@@ -88,8 +108,8 @@ cancelled (only pull request runs are), so a release is not cut off.
 
 **Set up once:** create `beta` and `alpha` from `main`, protect all three
 (one required, up-to-date check, `ci-gate`, which needs `changes`, `verify`,
-`security` and `distributions`; no force pushes; release merges rely on it). Never require a job
-that runs only on a push (release, image publish, scan, sign) or only on some pull
+`security` and `distributions`; no force pushes). Never require a job
+that runs only on a push (release, image publish, scan, sign and tag) or only on some pull
 requests (the image check is path-filtered): it would never report and block every
 pull request. A job added to the pull request checks goes into `needs` of `ci-gate`. The `protocol`
 module is tagged by hand as `protocol/v0.1.0` (the `v*` triggers do not match
