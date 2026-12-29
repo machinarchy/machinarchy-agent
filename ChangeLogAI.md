@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Say that `HTTPS_PROXY` works (5.5)
+
+- **Why:** it did and was written nowhere.
+- **Changed:** a section on `HTTPS_PROXY` and `NO_PROXY`. No code change.
+- **Files:** `docs/configuration.md`, `ChangeLogAI.md`.
+- **Checks run:** read the gRPC v1.86.0 proxy resolver and dialer and `internal/transport` (no custom dialer). Not tried here; the plan records that it was tried before.
+
 ## 2026-12-30 — Point to the controller's new document paths (5.5)
 
 - **Why:** the controller moved `docs/operations.md` and `docs/runbook.md`.

@@ -33,6 +33,23 @@ Systemd should allow the agent to stop for at least
 `MACHINARCHY_AGENT_SHUTDOWN_TIMEOUT` plus a margin. The shipped unit uses
 `TimeoutStopSec=35s`, and the Compose file uses `stop_grace_period: 30s`.
 
+## HTTP proxy
+
+The agent reaches the controller through a proxy when `HTTPS_PROXY` (or
+`https_proxy`) is set, for example
+`HTTPS_PROXY=http://proxy.example:3128`. `NO_PROXY` names hosts to reach
+directly; `localhost` and loopback addresses never go through the proxy. Under
+systemd put the lines in `/etc/machinarchy-agent/agent.env`; in a container
+pass them in its environment.
+
+- The proxy must allow `CONNECT` to the gateway's host and port. TLS runs from
+  the agent to the controller through that tunnel, so the certificate is
+  verified as without a proxy, and a proxy that opens TLS itself is refused
+  unless its CA is trusted.
+- The agent speaks plain HTTP to the proxy, so give it an `http://` address. A
+  user and password in the address are sent to the proxy unencrypted.
+- `HTTP_PROXY` is not used, also with an `http://` server URL.
+
 ## Metrics
 
 The agent opens no listener. With `MACHINARCHY_AGENT_METRICS_FILE` set it
