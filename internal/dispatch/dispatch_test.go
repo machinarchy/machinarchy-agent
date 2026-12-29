@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -86,6 +87,7 @@ type harness struct {
 	done     chan error
 	registry *capabilities.Registry
 	opts     Options
+	logger   *slog.Logger // nil: the default
 }
 
 var echo = capabilities.Func(func(_ context.Context, input json.RawMessage) (json.RawMessage, error) {
@@ -111,7 +113,7 @@ func newHarness(t *testing.T, registry *capabilities.Registry, mutate func(*Opti
 }
 
 func (h *harness) start() {
-	disp, err := New(h.store, h.registry, h.pub, h.opts, nil)
+	disp, err := New(h.store, h.registry, h.pub, h.opts, h.logger)
 	if err != nil {
 		h.t.Fatal(err)
 	}

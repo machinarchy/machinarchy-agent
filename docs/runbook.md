@@ -1,7 +1,9 @@
 # Agent runbook
 
 Logs are JSON on stdout (`journalctl -u machinarchy-agent` or `docker logs`);
-read the `msg` and `error` fields. Controller-side symptoms are in
+read the `msg` and `error` fields.
+Each task ends with one `operation finished` line (`operation_id`,
+`capability`, `status`, `code`, `duration`). Controller-side symptoms are in
 machinarchy's `docs/runbook.md`.
 
 ## The agent exits at startup

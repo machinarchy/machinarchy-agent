@@ -5,6 +5,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Added
+
+- The log has one line for each task, `operation finished`: the operation ID,
+  the capability, how it ended and how long it ran. Input and output are never
+  logged.
+
 ### Fixed
 
 - After an outage of the controller, agents are back within about half a

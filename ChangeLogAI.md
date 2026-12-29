@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — One log line for each task (5.5)
+
+- **Why:** a task that succeeded, or was refused or cancelled, left nothing in the log.
+- **Changed:** the dispatcher logs `operation finished` after the end of a task is saved: operation ID, capability, status, code, duration (none for a task that never started or ended by a restart). Never input or output. Tasks cancelled by `internal/app` when the identity is rejected get no line of their own.
+- **Files:** `internal/dispatch/dispatch.go`, `internal/dispatch/catalog.go`, `internal/dispatch/dispatch_test.go`, `internal/dispatch/log_test.go`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the new test failed before the change; `go test -race ./internal/dispatch`; `make check` at the end of the step.
+
 ## 2026-12-30 — A wrong clock is said in words (5.4)
 
 - **Why:** a host with a wrong clock logged only "not authorized".
