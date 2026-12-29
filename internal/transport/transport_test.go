@@ -3,8 +3,11 @@ package transport
 import (
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -47,5 +50,33 @@ func TestErrorClassifiesRejections(t *testing.T) {
 	}
 	if Error(nil) != nil {
 		t.Error("nil error changed")
+	}
+}
+
+// Only one readable time in the trailer counts.
+func TestServerTime(t *testing.T) {
+	at := "2026-12-30T10:00:00Z"
+	if got := serverTime(metadata.Pairs(agentv1.ServerTimeTrailer, at)); got.Format(time.RFC3339) != at {
+		t.Errorf("serverTime = %s", got)
+	}
+	for name, trailer := range map[string]metadata.MD{
+		"no trailer": nil,
+		"garbage":    metadata.Pairs(agentv1.ServerTimeTrailer, "soon"),
+		"two times":  metadata.Pairs(agentv1.ServerTimeTrailer, at, agentv1.ServerTimeTrailer, at),
+	} {
+		if got := serverTime(trailer); !got.IsZero() {
+			t.Errorf("%s: serverTime = %s", name, got)
+		}
+	}
+}
+
+// gRPC's default waits up to two minutes between connection tries.
+func TestReconnectWaitsStayShortAndRandom(t *testing.T) {
+	backoff := connectParams.Backoff
+	if longest := time.Duration(float64(backoff.MaxDelay) * (1 + backoff.Jitter)); longest > 20*time.Second {
+		t.Errorf("longest wait between connection tries is %s", longest)
+	}
+	if backoff.BaseDelay <= 0 || backoff.Multiplier <= 1 || backoff.Jitter <= 0 {
+		t.Errorf("waits do not grow or are not random: %+v", backoff)
 	}
 }

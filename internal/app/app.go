@@ -30,12 +30,17 @@ import (
 )
 
 // ErrReenrollmentRequired means the controller no longer recognises this
-// agent. The stored identity is cleared; a new enrollment token is needed.
+// agent. The stored identity and its key are replaced by a new key; a new
+// enrollment token is needed.
 var ErrReenrollmentRequired = errors.New("controller rejected this agent's identity; configure a new enrollment token to re-enroll")
 
 // ErrEnrollmentRejected means the controller refused to enrol this agent: the
 // token is wrong, or this key was revoked. Retrying cannot succeed.
 var ErrEnrollmentRejected = errors.New("controller rejected enrollment; check the enrollment token, or re-enrol a revoked host with a new key")
+
+// errJoinAgain ends a session whose identity was refused: the agent has a new
+// key, which needs a new connection, and joins with the configured token.
+var errJoinAgain = errors.New("joining again with a new key")
 
 // NeedsOperator reports whether err ends the agent until an operator acts
 // (new token, new key). The process exit code tells supervisors not to
@@ -51,7 +56,9 @@ type Agent struct {
 	logger   *slog.Logger
 	store    *state.Store
 	registry *capabilities.Registry
-	key      ed25519.PrivateKey
+	// key is read from the store when a session starts, before anything
+	// runs that uses it.
+	key ed25519.PrivateKey
 
 	leaseExpiry atomic.Int64 // unix nanoseconds
 	// identity is the one of the last registration or renewal. It is ahead of
@@ -104,6 +111,20 @@ func (a *Agent) Run(ctx context.Context) error {
 		// Runs last: the final write shows the agent disconnected.
 		defer func() { stopMetrics(); <-done }()
 	}
+	for {
+		err := a.session(ctx)
+		if !errors.Is(err, errJoinAgain) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+	}
+}
+
+// session serves over one connection, which presents one identity key.
+func (a *Agent) session(ctx context.Context) error {
+	a.key = a.store.PrivateKey()
 	client, err := transport.Dial(transport.Options{
 		ServerURL: a.cfg.Server.URL, CAFile: a.cfg.Server.CAFile, IdentityKey: a.key, AllowPlaintext: a.cfg.Environment == config.Development,
 		UserAgent: "machinarchy-agent/" + truncate(a.version, 32),
@@ -125,23 +146,29 @@ func (a *Agent) Run(ctx context.Context) error {
 	}()
 
 	identity, offline, err := a.startIdentity(ctx, client)
-	for {
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
 		}
-		renewed, err2 := a.serve(ctx, client, identity, offline)
-		// A rejection of an offline start is a rejection at start: with a
-		// token the host enrols again, with a new dispatcher.
-		if !offline || renewed || a.cfg.EnrollmentToken == "" || !errors.Is(err2, ErrReenrollmentRequired) || ctx.Err() != nil {
-			return err2
-		}
-		a.logger.Warn("stored identity rejected; re-enrolling with the configured token")
-		identity, err = a.ensureRegistered(ctx, client)
-		offline = false
+		return err
 	}
+	renewed, err := a.serve(ctx, client, identity, offline)
+	// A rejection of an offline start is a rejection at start: with a
+	// token the host joins again, with a new dispatcher.
+	if !offline || renewed || a.cfg.EnrollmentToken == "" || !errors.Is(err, ErrReenrollmentRequired) || ctx.Err() != nil {
+		return err
+	}
+	return a.joinAgain()
+}
+
+// joinAgain ends the session after a refused identity, if a new key could be
+// saved. Without that, the next session would only be refused again.
+func (a *Agent) joinAgain() error {
+	if a.store.Snapshot().Identity != nil {
+		return errors.New("cannot join again: the refused identity is still in the state file")
+	}
+	a.logger.Warn("stored identity rejected; joining again with a new key and the configured token")
+	return errJoinAgain
 }
 
 // startIdentity returns the identity to start with. With local convergence on
@@ -163,8 +190,9 @@ func (a *Agent) startIdentity(ctx context.Context, client transport.Client) (sta
 			return *stored, true, nil
 		case !errors.Is(err, ErrReenrollmentRequired) || a.cfg.EnrollmentToken == "":
 			return state.Identity{}, false, perm.err
+		default:
+			return state.Identity{}, false, a.joinAgain()
 		}
-		a.logger.Warn("stored identity rejected; re-enrolling with the configured token")
 	}
 	identity, err := a.ensureRegistered(ctx, client)
 	return identity, false, err
@@ -277,7 +305,7 @@ func (a *Agent) ensureRegistered(ctx context.Context, client transport.Client) (
 		if !errors.Is(err, ErrReenrollmentRequired) || a.cfg.EnrollmentToken == "" {
 			return state.Identity{}, err
 		}
-		a.logger.Warn("stored identity rejected; re-enrolling with the configured token")
+		return state.Identity{}, a.joinAgain()
 	}
 	if a.cfg.EnrollmentToken == "" {
 		return state.Identity{}, errors.New("agent is not registered and no enrollment token is configured")
@@ -323,6 +351,11 @@ func (a *Agent) register(ctx context.Context, client transport.Client, requestID
 	if err := a.store.Update(func(doc *state.Document) error {
 		doc.Identity = &identity
 		doc.PendingRegistrationID = ""
+		// Anything left is of an earlier identity, which the controller
+		// refuses: unsent results and signed catalogs.
+		doc.Operations = map[string]*state.Operation{}
+		doc.Catalogs = map[string]*state.Catalog{}
+		doc.DroppedResults = 0
 		return nil
 	}); err != nil {
 		return state.Identity{}, permanent(fmt.Errorf("persist identity: %w", err))
@@ -342,7 +375,7 @@ func (a *Agent) renew(ctx context.Context, client transport.Client, identity sta
 		LeaseID: identity.LeaseID, AgentVersion: truncate(a.version, 64), SentAt: time.Now().UTC()}
 	var response agentv1.RenewResponse
 	if err := a.roundTrip(ctx, client.Renew, agentv1.KindRenewRequest, request, agentv1.KindRenewResponse, &response); err != nil {
-		return state.Identity{}, err
+		return state.Identity{}, wordWrongClock(err, time.Now())
 	}
 	if response.RequestID != requestID || response.AgentID != identity.AgentID {
 		return state.Identity{}, errors.New("lease response does not match the request")
@@ -352,11 +385,19 @@ func (a *Agent) renew(ctx context.Context, client transport.Client, identity sta
 		case agentv1.ErrorUnknownAgent, agentv1.ErrorLeaseRevoked:
 			a.leaseExpiry.Store(0) // take no more commands
 			a.identity.Store(nil)
+			// A refused key is never let in again (ADR-134 §6 of the
+			// controller), so it goes in the same write as the identity.
+			// Only a signed answer of the controller gets here.
+			_, fresh, err := ed25519.GenerateKey(rand.Reader)
+			if err != nil {
+				return state.Identity{}, permanent(fmt.Errorf("generate agent key: %w", err))
+			}
 			if err := a.store.Update(func(doc *state.Document) error {
 				if a.cfg.LocalConvergence {
 					dispatch.ForgetIdentity(doc, a.disp.Load() != nil, time.Now().UTC())
 				}
 				doc.Identity = nil
+				doc.AgentKeySeed = fresh.Seed()
 				return nil
 			}); err != nil {
 				// The rejection stands. After a restart the identity is back
@@ -426,6 +467,25 @@ func (a *Agent) keepLease(ctx context.Context, client transport.Client, identity
 	}
 }
 
+// wordWrongClock says how far off this clock is when a refusal carries the
+// controller's time. The time only words the error: it decides nothing. Less
+// than a minute apart is not what was refused, so the refusal stands alone.
+func wordWrongClock(err error, now time.Time) error {
+	var rejected transport.RejectedError
+	if !errors.As(err, &rejected) || rejected.ServerTime.IsZero() {
+		return err
+	}
+	off := now.Sub(rejected.ServerTime).Round(time.Second)
+	if off.Abs() < time.Minute {
+		return err
+	}
+	direction := "ahead of"
+	if off < 0 {
+		direction = "behind"
+	}
+	return fmt.Errorf("this host's clock is %s %s the controller's; set it right (see timedatectl): %w", off.Abs(), direction, err)
+}
+
 func (a *Agent) leaseValid() bool {
 	return time.Now().UnixNano() < a.leaseExpiry.Load()
 }
@@ -452,7 +512,7 @@ func (a *Agent) roundTrip(ctx context.Context, call func(context.Context, []byte
 // streamBackoff bounds the wait between command stream attempts.
 const (
 	streamBackoffFloor   = time.Second
-	streamBackoffCeiling = 30 * time.Second
+	streamBackoffCeiling = 10 * time.Second
 	// streamStable is how long a stream must have run before its failure
 	// resets the backoff.
 	streamStable = 10 * time.Second
@@ -604,7 +664,10 @@ func (e permanentError) Unwrap() error { return e.err }
 
 func permanent(err error) error { return permanentError{err: err} }
 
-// retry calls fn with jittered exponential backoff (1s..60s) until it
+// retryCeiling bounds the backoff of registration and lease renewal.
+const retryCeiling = 15 * time.Second
+
+// retry calls fn with jittered exponential backoff (1s..retryCeiling) until it
 // succeeds, returns a permanent error, or ctx ends.
 func retry[T any](ctx context.Context, logger *slog.Logger, what string, fn func() (T, error)) (T, error) {
 	delay := time.Second
@@ -630,7 +693,7 @@ func retry[T any](ctx context.Context, logger *slog.Logger, what string, fn func
 			return zero, ctx.Err()
 		case <-timer.C:
 		}
-		delay = min(delay*2, time.Minute)
+		delay = min(delay*2, retryCeiling)
 	}
 }
 

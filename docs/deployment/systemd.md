@@ -67,6 +67,10 @@ sudo bash install.sh --blob-file agent.blob --start
 - Upgrade: run again with a newer `--version` and no blob. Roll back with
   `--rollback`; remove with `--uninstall [--purge [--yes]]` (add `--version` to pin a tag).
 - The checksum only detects corruption; the attestation is the publisher check.
+- A blob on a host that has run before joins it again with a new key: the script
+  restarts the service and waits up to a minute. If the host has not joined (a
+  wrong, used or expired token, or no answer), or the script is interrupted, the
+  previous identity, `agent.env` and token are put back.
 
 ## 2. Install or upgrade
 
@@ -125,8 +129,8 @@ Protect credentials so only the Agent account can read them:
 ```bash
 sudo chown root:machagent /etc/machinarchy-agent/agent.env
 sudo chmod 0640 /etc/machinarchy-agent/agent.env
-sudo chown machagent:machagent /etc/machinarchy-agent/agent.creds /etc/machinarchy-agent/enrollment.token
-sudo chmod 0600 /etc/machinarchy-agent/agent.creds /etc/machinarchy-agent/enrollment.token
+sudo chown machagent:machagent /etc/machinarchy-agent/enrollment.token
+sudo chmod 0600 /etc/machinarchy-agent/enrollment.token
 ```
 
 The installer deliberately does not enable or start the service. Validate the
@@ -156,8 +160,8 @@ sudo journalctl -u machinarchy-agent -f
 After the log shows `agent registered`, delete the enrollment token file and
 its setting. The agent key and the controller-assigned identity remain in the
 protected state file (`/var/lib/machinarchy-agent/state.json`). If the
-controller revokes the agent, the agent deletes its identity and exits; it then
-needs a new enrollment token.
+controller revokes the agent, the agent deletes its identity, makes a new key
+and exits; it then needs a new enrollment token, nothing else.
 
 ## 4. Upgrade and rollback
 

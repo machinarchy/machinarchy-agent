@@ -24,6 +24,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
@@ -50,6 +51,7 @@ type Controller struct {
 	registrations map[string]string // request ID -> agent ID
 	secretValues  map[string][]byte // command ID -> message
 	seen          map[string]bool   // command IDs ever queued (de-duplication)
+	revoked       map[string]bool   // agent keys that are never let in again
 	results       chan agentv1.Result
 	seq           atomic.Int64
 	errs          chan error
@@ -60,6 +62,10 @@ type Controller struct {
 	RenewError atomic.Pointer[agentv1.Error]
 	// AutoAck acknowledges terminal results as they arrive.
 	AutoAck atomic.Bool
+	// ClockAhead moves the clock renewals are checked against, in nanoseconds.
+	// NoServerTime answers a wrong clock as controllers before 0.14 did.
+	ClockAhead   atomic.Int64
+	NoServerTime atomic.Bool
 }
 
 type agent struct {
@@ -109,7 +115,7 @@ func WithAddress(addr string) Option { return func(c *Controller) { c.addr = add
 func Start(_ context.Context, key ed25519.PrivateKey, enrollmentToken string, options ...Option) (*Controller, error) {
 	c := &Controller{Key: key, EnrollmentToken: enrollmentToken, LeaseTTL: time.Minute, Heartbeat: 5 * time.Second,
 		AckWait: 2 * time.Second, addr: "127.0.0.1:0", agents: map[string]*agent{}, registrations: map[string]string{}, secretValues: map[string][]byte{},
-		seen: map[string]bool{}, results: make(chan agentv1.Result, 256), errs: make(chan error, 64)}
+		seen: map[string]bool{}, revoked: map[string]bool{}, results: make(chan agentv1.Result, 256), errs: make(chan error, 64)}
 	c.AutoAck.Store(true)
 	for _, option := range options {
 		option(c)
@@ -225,6 +231,22 @@ func (c *Controller) lease() *agentv1.Lease {
 		HeartbeatIntervalMillis: c.Heartbeat.Milliseconds()}
 }
 
+// Revoke revokes one agent: its renewals are refused, and its key cannot
+// enrol again.
+func (c *Controller) Revoke(agentID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if a, ok := c.agents[agentID]; ok {
+		c.revoked[string(a.key)] = true
+	}
+}
+
+func (c *Controller) isRevoked(key ed25519.PublicKey) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.revoked[string(key)]
+}
+
 func (c *Controller) register(ctx context.Context, in *frame) (*frame, error) {
 	request, err := agentv1.OpenRegisterRequest(in.data)
 	if err != nil {
@@ -234,7 +256,7 @@ func (c *Controller) register(ctx context.Context, in *frame) (*frame, error) {
 		return nil, err
 	}
 	response := &agentv1.RegisterResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID}
-	if subtle.ConstantTimeCompare([]byte(request.EnrollmentToken), []byte(c.EnrollmentToken)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(request.EnrollmentToken), []byte(c.EnrollmentToken)) != 1 || c.isRevoked(request.AgentPublicKey) {
 		response.Error = &agentv1.Error{Code: agentv1.ErrorEnrollmentRejected}
 		return c.seal(agentv1.KindRegisterResponse, response)
 	}
@@ -261,10 +283,21 @@ func (c *Controller) renew(ctx context.Context, in *frame) (*frame, error) {
 	if err := c.checkClientCert(ctx, key); err != nil {
 		return nil, err
 	}
+	// As the controller: a renewal dated outside the allowed skew is refused,
+	// and the refusal tells the server's time beside the status.
+	now := time.Now().Add(time.Duration(c.ClockAhead.Load()))
+	if d := now.Sub(request.SentAt); d > agentv1.MaxClockSkew || d < -agentv1.MaxClockSkew {
+		if !c.NoServerTime.Load() {
+			if err := grpc.SetTrailer(ctx, metadata.Pairs(agentv1.ServerTimeTrailer, now.UTC().Format(time.RFC3339))); err != nil {
+				c.report(err)
+			}
+		}
+		return nil, status.Error(codes.Unauthenticated, "not authorized")
+	}
 	response := &agentv1.RenewResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID, AgentID: request.AgentID}
 	if refusal := c.RenewError.Load(); refusal != nil {
 		response.Error = refusal
-	} else if c.RevokeRenewals.Load() {
+	} else if c.RevokeRenewals.Load() || c.isRevoked(key) {
 		response.Error = &agentv1.Error{Code: agentv1.ErrorLeaseRevoked}
 	} else {
 		response.Lease = c.lease()

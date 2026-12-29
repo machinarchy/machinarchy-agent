@@ -200,10 +200,14 @@ func TestOfflineRestartReenrolsWithTheToken(t *testing.T) {
 	if n := len(e.document().Catalogs); n != 0 {
 		t.Fatalf("%d catalogs survived the rejected identity", n)
 	}
-	// The result recorded under the rejected identity is still sent.
-	e.awaitCatalogResult("cat-valid")
+	// What was recorded under the rejected identity is dropped: its key is
+	// gone, so the controller would refuse it (ADR-134 §6 of the controller).
+	doc := e.document()
+	if doc.Identity.AgentID == agentID || len(catalogRuns(doc)) != 0 {
+		t.Fatalf("identity %+v, runs %+v", doc.Identity, catalogRuns(doc))
+	}
 	ctx := timeout(t, 60*time.Second)
-	op, err := e.controller.Request(ctx, agentID, agentv1.CapabilityRuntimeInfo, map[string]any{}, time.Second)
+	op, err := e.controller.Request(ctx, doc.Identity.AgentID, agentv1.CapabilityRuntimeInfo, map[string]any{}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

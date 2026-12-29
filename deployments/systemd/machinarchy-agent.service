@@ -3,8 +3,9 @@ Description=Machinarchy Agent
 Documentation=https://github.com/machinarchy/machinarchy-agent
 Wants=network-online.target
 After=network-online.target
-StartLimitIntervalSec=5min
-StartLimitBurst=5
+# Never give the agent up: an outage or a fault that lasts must not leave the
+# host off until somebody comes.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -13,6 +14,10 @@ Group=machagent
 ExecStart=/usr/local/bin/machinarchy-agent
 Restart=on-failure
 RestartSec=5s
+# The pause grows from 5 s to a minute. systemd older than 254 ignores these two,
+# logs "Unknown key" for them and keeps 5 s.
+RestartSteps=5
+RestartMaxDelaySec=60s
 # Exit 78: the controller rejected the token or revoked this agent. A restart
 # cannot fix that; an operator must issue a new token or key.
 RestartPreventExitStatus=78

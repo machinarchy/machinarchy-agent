@@ -5,6 +5,33 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ## Unreleased
 
+### Added
+
+- The log has one line for each task, `operation finished`: the operation ID,
+  the capability, how it ended and how long it ran. Input and output are never
+  logged.
+
+### Fixed
+
+- After an outage of the controller, agents are back within about half a
+  minute. Before, an agent could wait up to two minutes for its next
+  connection try.
+- systemd no longer gives the agent up after five restarts in five minutes. It
+  keeps restarting it, with a pause that grows to a minute (systemd 254 and
+  newer; older versions try every 5 seconds). Exit code 78 still stops it for
+  good.
+- A revoked host is joined again with a new token alone. The agent makes a new
+  key when the controller refuses its identity, so nobody has to delete the
+  state file; unsent results and catalogs of the old identity are dropped. A
+  host with a token it can still use joins again at its next start.
+- A wrong clock is said in words: with a controller that tells its time (0.14
+  or newer), the log says how far the host's clock is off.
+- `install.sh` with a blob on a host that has run before joins it again, waits
+  up to a minute, and puts the previous identity and settings back if the host
+  has not joined or the script is interrupted.
+
+## 0.13.5 - 2026-12-23
+
 ### Fixed
 
 - A release is made only from a commit that the same run has tested.

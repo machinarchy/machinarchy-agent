@@ -1,8 +1,10 @@
 # Agent runbook
 
 Logs are JSON on stdout (`journalctl -u machinarchy-agent` or `docker logs`);
-read the `msg` and `error` fields. Controller-side symptoms are in
-machinarchy's `docs/runbook.md`.
+read the `msg` and `error` fields.
+Each task ends with one `operation finished` line (`operation_id`,
+`capability`, `status`, `code`, `duration`). Controller-side symptoms are in
+machinarchy's `docs/operator/runbook.md`.
 
 ## The agent exits at startup
 
@@ -11,14 +13,18 @@ machinarchy's `docs/runbook.md`.
 | `invalid configuration: ...` (exit 2) | A setting is missing or invalid. | `machinarchy-agent --check-config` names it. Production requires an `https://` server URL. |
 | `unsupported settings are set (remove them)` | A setting from an older version is still set. | Remove the listed variables. |
 | `agent is not registered and no enrollment token is configured` | No identity in the state file and no token. | Set `MACHINARCHY_AGENT_ENROLLMENT_TOKEN[_FILE]`. |
-| `controller rejected enrollment ...` (exit 78) | Wrong token, or this key was revoked. | Use the controller's token. A revoked host is re-admitted only with a new key: stop the agent, delete the state file, start again. |
-| `controller rejected this agent's identity ...` (exit 78) | An owner revoked the agent, or the controller no longer knows it; the identity is cleared. | Intended after a revocation. To re-admit the host, delete the state file and enrol it with a new token. |
+| `controller rejected enrollment ...` (exit 78) | The token is wrong, used or expired, or this key was revoked. | Use a new token. Agents up to 0.13 keep a revoked key: stop the agent, delete the state file, start again. |
+| `controller rejected this agent's identity ...` (exit 78) | An owner revoked the agent, or the controller no longer knows it; the identity is cleared. | Intended after a revocation. The agent has made a new key; to re-admit the host, give it a new token. |
 | state file errors (`permission`, `owner-only`) | The state directory is not `0700` and owned by the agent user. | Fix ownership and mode; never make it readable by others (it holds the private key). |
 
 Exit code 78 means a restart cannot help. The systemd unit does not restart
 on it (`RestartPreventExitStatus=78`). Docker's restart policy cannot tell
 exit codes apart, so under compose stop the service (`docker compose stop`)
-until the host is re-enrolled. Every other failure exits 1 and is restarted.
+until the host is re-enrolled. Every other failure exits 1 and is restarted:
+under systemd without a limit, with a pause that grows from 5 seconds to a
+minute. The longer pause stays until the unit is stopped or restarted by hand.
+systemd older than 254 keeps 5 seconds and logs `Unknown key` for
+`RestartSteps` and `RestartMaxDelaySec`; that is harmless.
 
 ## Connection to the controller
 
@@ -26,6 +32,8 @@ until the host is re-enrolled. Every other failure exits 1 and is restarted.
 |---|---|---|
 | `registration failed; retrying` / `lease renewal failed; retrying` with `x509` | The controller's certificate is not trusted. There is no way to skip verification. | Install the controller's CA and set `MACHINARCHY_AGENT_SERVER_CA_FILE`, or fix the certificate. |
 | the same with `connection refused`, `Unavailable` or a timeout | The server URL is wrong or the controller's agent gateway is unreachable. | Check `MACHINARCHY_AGENT_SERVER_URL`, DNS, firewall and that the controller serves the agent gateway. |
+| `lease renewal failed; retrying` with `this host's clock is … behind` (or `ahead of`) `the controller's` | The clock is more than 2 minutes off, so the controller refuses the agent. | Check `timedatectl`; switch time synchronisation on (`timedatectl set-ntp true`) or fix it. The agent goes on by itself. |
+| `lease renewal failed; retrying` with only `not authorized` | An older controller does not tell its time; a wrong clock is one cause. | Compare `date -u` with the controller's time, and see the row below. |
 | `command stream ended; reopening` with `PermissionDenied` or `Unauthenticated` | The lease is not live yet, or the agent was revoked. | Usually resolves after the next renewal. A revoked agent stops by itself (exit 78). |
 | `Unauthenticated` on every call, including registration, with a controller that requires client certificates | A proxy terminates TLS, or the URL is `http://`, so the controller sees no certificate. | Make the proxy pass TLS through and use `https://`, or have the controller set the requirement back to `optional`. |
 | `command stream ended; reopening` with `ResourceExhausted` | The controller is limiting calls or streams. | Back off is automatic; check the controller's limits if it persists. |
@@ -117,7 +125,7 @@ change the key without stopping any agent:
 
 1. **Controller:** create the next key and announce it
    (`MACHINARCHY_AGENT_GATEWAY_NEXT_PUBLIC_KEY`, see machinarchy
-   `docs/operations.md`). `GET /api/v1/agents/controller-key` then returns
+   `docs/operator/agents.md`). `GET /api/v1/agents/controller-key` then returns
    both keys. The controller still signs with the current one.
 2. **Every agent:** pin both keys and restart (with a root executor, also list
    both keys, one per line, in `/etc/machinarchy/executor/trusted-keys`):
@@ -149,8 +157,11 @@ With local convergence off the agent waits for the controller.
 ## Revocation
 
 When an owner revokes the agent, its next lease renewal fails with
-`lease_revoked`; the agent clears its identity and stops. It cannot enrol
-again with the same key. With local convergence on it also forgets every
+`lease_revoked`; the agent clears its identity, replaces its key and stops.
+To bring the host back, give it a new token: nothing has to be deleted. Run
+`install.sh` with the new install blob, or set the token and start the service.
+A revoked host that still has a token it can use joins again at its next start,
+so remove reusable tokens from it. With local convergence on it also forgets every
 catalog and cancels queued operations. An agent that is revoked while it
 restarts offline applies its catalogs until the controller answers or they
 expire, at most 24 hours after signing.

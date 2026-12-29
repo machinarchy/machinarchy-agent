@@ -1,5 +1,61 @@
 # AI Change Log
 
+## 2026-12-30 — Say that `HTTPS_PROXY` works (5.5)
+
+- **Why:** it did and was written nowhere.
+- **Changed:** a section on `HTTPS_PROXY` and `NO_PROXY`. No code change.
+- **Files:** `docs/configuration.md`, `ChangeLogAI.md`.
+- **Checks run:** read the gRPC v1.86.0 proxy resolver and dialer and `internal/transport` (no custom dialer). Not tried here; the plan records that it was tried before.
+
+## 2026-12-30 — Point to the controller's new document paths (5.5)
+
+- **Why:** the controller moved `docs/operations.md` and `docs/runbook.md`.
+- **Changed:** `docs/operator/agents.md` and `docs/operator/runbook.md`.
+- **Files:** `README.md`, `docs/runbook.md`, `ChangeLogAI.md`.
+- **Checks run:** both target files and the `agent-gateway` heading seen in the sibling checkout `../machinarchy`.
+
+## 2026-12-30 — The systemd guide no longer names `agent.creds` (5.5)
+
+- **Why:** the file is gone, so the two commands failed on it.
+- **Changed:** `chown` and `chmod` name only the token file.
+- **Files:** `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Checks run:** `grep -rn agent.creds docs` finds nothing.
+
+## 2026-12-30 — One log line for each task (5.5)
+
+- **Why:** a task that succeeded, or was refused or cancelled, left nothing in the log.
+- **Changed:** the dispatcher logs `operation finished` after the end of a task is saved: operation ID, capability, status, code, duration (none for a task that never started or ended by a restart). Never input or output. Tasks cancelled by `internal/app` when the identity is rejected get no line of their own.
+- **Files:** `internal/dispatch/dispatch.go`, `internal/dispatch/catalog.go`, `internal/dispatch/dispatch_test.go`, `internal/dispatch/log_test.go`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the new test failed before the change; `go test -race ./internal/dispatch`; `make check` at the end of the step.
+
+## 2026-12-30 — A wrong clock is said in words (5.4)
+
+- **Why:** a host with a wrong clock logged only "not authorized".
+- **Changed:** the refusal of `Renew` may carry the controller's time in the gRPC trailer `machinarchy-server-time` (form taken from controller 161.7, commit 4995211f, not yet in its `main`); the agent logs how far its clock is off. New constant `agentv1.ServerTimeTrailer`; no message or golden fixture changed, no version bump. The fake controller checks the skew of renewals as the controller does.
+- **Files:** `protocol/agentv1/messages.go`, `internal/transport/transport.go`, `internal/transport/transport_test.go`, `internal/app/app.go`, `internal/app/clock_test.go`, `internal/fakecontroller/fakecontroller.go`, `docs/protocol.md`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the wrong-clock tests failed before the change; `make check`. Not run: against the real controller.
+
+## 2026-12-30 — Whoever joins gets a new key (5.3)
+
+- **Why:** a revoked agent came back with its old key, which the controller never lets in again, until somebody deleted the state file (ADR-134 §6 of the controller).
+- **Changed:** a signed `unknown_agent` or `lease_revoked` replaces the key in the same write that clears the identity, also without a configured token, so a token added later works; with a token at start the agent reconnects with the new certificate and joins. Joining drops operations and catalogs of the old identity (noted in ADR-0015 A5; one test changed with it). No state-file field added. `install.sh` with a blob puts the old identity aside and restores it unless the host joins.
+- **Files:** `internal/app/app.go`, `internal/app/rejoin_test.go`, `internal/app/offline_test.go`, `internal/fakecontroller/fakecontroller.go`, `scripts/install.sh`, `scripts/test-install.sh`, `docs/protocol.md`, `docs/runbook.md`, `docs/deployment/systemd.md`, `docs/architecture/decisions/ADR-0015-local-convergence.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the three rejoin tests failed before the change. In a systemd 255 container (linux/amd64) with the real installer and a throwaway fake controller: fresh install, rejoin by new blob, rejoin by token file alone, wrong token and interrupted installer on a working host, and v0.13.5 reading the state. `make check`.
+
+## 2026-12-29 — systemd no longer gives the agent up (5.2)
+
+- **Why:** after six ends within 40 s the unit stayed off until somebody came.
+- **Changed:** no start limit; the pause between restarts grows from 5 s to 60 s (systemd 254 and newer); exit code 78 still ends it. The verify script checks these settings also without systemd.
+- **Files:** `deployments/systemd/machinarchy-agent.service`, `scripts/verify-systemd-unit.sh`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the new check failed before the unit change and passes after it. `make check`; `make systemd-verify` (systemd 255); the unit under systemd in containers with an agent that only exits: on 249 45 restarts in 240 s at 5 s, the two new keys logged as unknown; on 255 pauses grew to 60 s; on both, exit 78 left the unit failed.
+
+## 2026-12-29 — Agents come back within half a minute after an outage (5.1)
+
+- **Why:** gRPC waited up to two minutes between connection tries, the renewal up to one, the command stream up to 30 s.
+- **Changed:** the longest waits are 15 s for a connection try (±20%) and for registration and renewal, and 10 s for reopening the command stream; a connection try is given at least 10 s (gRPC default 20 s). The waits stay random. `CHANGELOG.md` also gets the missing 0.13.5 heading.
+- **Files:** `internal/transport/transport.go`, `internal/transport/transport_test.go`, `internal/app/app.go`, `internal/app/backoff_test.go`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the new tests failed before the change; `make check`.
+
 ## 2026-12-29 — A stable release sets the controller's agent version
 
 - **Why:** the owner does not want to edit `AGENT_REF` in the controller after each release.

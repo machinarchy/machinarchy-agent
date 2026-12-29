@@ -317,6 +317,45 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 // Consumers must not pull commands before then.
 func (d *Dispatcher) Ready() <-chan struct{} { return d.ready }
 
+// update is store.Update that logs, once it is saved, one line for every task
+// the change ended. Which, how long and how it ended only: never the input or
+// the output.
+func (d *Dispatcher) update(change func(*state.Document) error) error {
+	var ended []agentv1.Result
+	err := d.store.Update(func(doc *state.Document) error {
+		ended = ended[:0]
+		done := map[string]bool{}
+		for id, op := range doc.Operations {
+			done[id] = op.Phase == state.PhaseDone
+		}
+		if err := change(doc); err != nil {
+			return err
+		}
+		for id, op := range doc.Operations {
+			if op.Phase == state.PhaseDone && !done[id] && op.Result != nil {
+				ended = append(ended, *op.Result)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, result := range ended {
+		attrs := []any{"operation_id", result.OperationID, "capability", result.Capability, "status", result.Status}
+		if result.Code != "" {
+			attrs = append(attrs, "code", result.Code)
+		}
+		// A task that never started took no time, and after a restart the time
+		// since the start says nothing about it.
+		if result.StartedAt != nil && result.CompletedAt != nil && result.Code != agentv1.CodeAgentRestarted {
+			attrs = append(attrs, "duration", result.CompletedAt.Sub(*result.StartedAt).Round(time.Millisecond).String())
+		}
+		d.logger.Info("operation finished", attrs...)
+	}
+	return nil
+}
+
 // Stats returns how many operations wait for a worker and how many run now.
 func (d *Dispatcher) Stats() (queued, running int) {
 	d.mu.Lock()
@@ -359,7 +398,7 @@ func (d *Dispatcher) recover() error {
 	now := d.opts.Now().UTC()
 	var requeue []string
 	var accepted map[string]time.Time
-	err := d.store.Update(func(doc *state.Document) error {
+	err := d.update(func(doc *state.Document) error {
 		requeue, accepted = nil, map[string]time.Time{}
 		for _, op := range doc.Operations {
 			switch op.Phase {
@@ -388,7 +427,7 @@ func (d *Dispatcher) recover() error {
 		// excess is rejected rather than crash-looping the agent.
 		excess := requeue[d.opts.QueueSize:]
 		requeue = requeue[:d.opts.QueueSize]
-		if err := d.store.Update(func(doc *state.Document) error {
+		if err := d.update(func(doc *state.Document) error {
 			for _, id := range excess {
 				d.finish(doc.Operations[id], agentv1.StatusRejected, agentv1.CodeQueueFull, nil, now)
 			}
@@ -446,7 +485,7 @@ func (d *Dispatcher) HandleEnvelope(ctx context.Context, cmd agentv1.Command, en
 	var cancelTarget bool // a cancel names an unfinished operation
 	var notice *agentv1.Result
 	d.queueMu.Lock()
-	err := d.store.Update(func(doc *state.Document) error {
+	err := d.update(func(doc *state.Document) error {
 		enqueue, cancelRunning, cancelTarget, notice = "", false, false, nil
 		if d.forgotten(doc) {
 			return ErrNotAccepting
@@ -707,7 +746,7 @@ func (d *Dispatcher) complete(id string, status agentv1.OperationStatus, code st
 	if !d.save("operation result", id, change) {
 		// One last attempt. If it fails too, the operation stays "running" on
 		// disk and becomes "unknown" on the next start.
-		if err := d.store.Update(change); err != nil {
+		if err := d.update(change); err != nil {
 			d.logger.Error("operation result is lost", "operation_id", id, "error", err)
 		}
 	}
@@ -720,7 +759,7 @@ func (d *Dispatcher) complete(id string, status agentv1.OperationStatus, code st
 // first.
 func (d *Dispatcher) save(what, id string, change func(*state.Document) error) bool {
 	for warned := false; ; warned = true {
-		err := d.store.Update(change)
+		err := d.update(change)
 		if err == nil {
 			return true
 		}

@@ -111,7 +111,7 @@ func localOperationID(catalogID string, slot int64) string {
 // not run; one that is expired or for another host is also forgotten.
 func (d *Dispatcher) scheduleLocal(now time.Time) ([]string, error) {
 	var due []string
-	err := d.store.Update(func(doc *state.Document) error {
+	err := d.update(func(doc *state.Document) error {
 		due = due[:0]
 		d.forgetLastRuns(doc)
 		for id, catalog := range doc.Catalogs {

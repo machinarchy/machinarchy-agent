@@ -68,6 +68,53 @@ mode="$(stat -c '%a' "${cfg}/enrollment.token" 2>/dev/null || stat -f '%Lp' "${c
 [[ "${mode}" == 600 ]] || fail "token file mode ${mode}"
 apply_blob "${settings}" "${cfg}" "${me}" "${me}" || fail "second apply failed"
 [[ "$(grep -c '^MACHINARCHY_AGENT_SERVER_URL=' "${cfg}/agent.env")" == 1 ]] || fail "apply is not idempotent"
+# A join on a host that joined before: the previous identity and settings stay
+# until the new join has worked.
+join_case() { # join_case ACCEPT(0|1) [KILL] : run join_host with a stubbed service
+  local accept="$1" kill="${2:-}"
+  rm -rf -- "${tmp}/join"; mkdir -p "${tmp}/join/etc" "${tmp}/join/lib"
+  printf 'MACHINARCHY_AGENT_SERVER_URL=https://old.example\n' >"${tmp}/join/etc/agent.env"
+  echo '{"identity":{"agent_id":"old"}}' >"${tmp}/join/lib/state.json"
+  : >"${tmp}/join/calls"
+  (
+    systemctl() {
+      echo "$*" >>"${tmp}/join/calls"
+      case "$1" in
+        start)
+          if [[ ! -f "${tmp}/join/lib/state.json" ]]; then
+            [[ -z "${kill}" ]] || { sh -c 'kill -TERM "$PPID"'; return 0; }
+            if ((accept)); then echo '{"identity":{"agent_id":"new"}}'; else echo '{}'; fi >"${tmp}/join/lib/state.json"
+          fi ;;
+        is-failed) ((!accept)) ;;
+      esac
+    }
+    sleep() { :; }
+    trap on_exit EXIT
+    trap 'exit 130' INT TERM HUP
+    join_host "${settings}" "${tmp}/join/etc" "${tmp}/join/lib/state.json" "${me}" "${me}"
+  ) >"${tmp}/join/out" 2>&1
+}
+expect_previous() {
+  grep -q '"old"' "${tmp}/join/lib/state.json" || fail "$1: previous identity lost"
+  grep -q 'old.example' "${tmp}/join/etc/agent.env" || fail "$1: previous settings lost"
+  [[ ! -e "${tmp}/join/etc/enrollment.token" ]] || fail "$1: the refused token was left"
+  compgen -G "${tmp}/join/*/*.before" >/dev/null && fail "$1: copies left behind"
+  [[ "$(tail -n 1 "${tmp}/join/calls")" == "start machinarchy-agent" ]] || fail "$1: the service was not started again"
+}
+join_case 1 || fail "accepted join failed: $(cat "${tmp}/join/out")"
+grep -q '"new"' "${tmp}/join/lib/state.json" || fail "new identity missing"
+grep -q 'ctl.example.com' "${tmp}/join/etc/agent.env" || fail "new settings missing"
+compgen -G "${tmp}/join/*/*.before" >/dev/null && fail "copies left after a join"
+join_case 0 && fail "a refused join reported success"
+expect_previous "refused join"
+join_case 1 kill && fail "a stopped join reported success"
+expect_previous "stopped join"
+# A run that was killed outright is repaired by the next one.
+join_case 1 || fail "accepted join failed"
+mv "${tmp}/join/lib/state.json" "${tmp}/join/lib/state.json.before"
+echo '{}' >"${tmp}/join/lib/state.json"
+set_aside "${tmp}/join/lib/state.json" "${tmp}/join/etc"
+grep -q '"new"' "${tmp}/join/lib/state.json.before" || fail "left-over identity lost"
 set -e
 
 # --- end-to-end with stubs ------------------------------------------------
@@ -99,7 +146,7 @@ chmod +x "${stubs}"/*
 # The installer sees only the stubs and the tools linked here, so a real gh on
 # this machine (CI runners ship one in /usr/bin) is never used.
 tools="${tmp}/tools"; mkdir "${tools}"
-for t in base64 basename bash cat chmod chown cp grep gzip head mktemp mv rm sha256sum tar tr wc; do
+for t in base64 basename bash cat chmod chown cp grep gzip head mktemp mv rm sed sha256sum tail tar tr wc; do
   ln -s "$(command -v "${t}")" "${tools}/${t}"
 done
 export STUB_LOG="${tmp}/log" FIXTURE="${fixture}"
