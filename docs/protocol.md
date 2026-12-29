@@ -38,6 +38,13 @@ Behaviour the agent relies on:
 - Failures carry a generic gRPC status and no detail: `Unauthenticated` or
   `PermissionDenied` (not authorised, lease not live), `InvalidArgument`,
   `ResourceExhausted` (rate or stream limits), `Unavailable`.
+- One exception to "no detail": when `Renew` is refused because `sent_at` of a
+  known, unrevoked agent is outside the clock skew, the controller may add the
+  gRPC trailer `machinarchy-server-time` (its time, RFC 3339, UTC) beside the
+  same status. The agent puts in its log how far its clock is off. The trailer
+  is not signed: it only words that message and changes nothing else. A
+  controller that does not send it, and an agent that does not read it, behave
+  as before.
 - The agent verifies the controller's TLS certificate (system roots, plus
   `MACHINARCHY_AGENT_SERVER_CA_FILE`). There is no option to skip it.
 - Over TLS the agent offers a client certificate for its identity key (see

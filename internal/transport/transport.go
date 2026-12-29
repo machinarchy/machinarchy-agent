@@ -28,6 +28,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
@@ -216,9 +217,9 @@ func (c *client) Close() error {
 
 func method(name string) string { return "/" + agentv1.GatewayService + "/" + name }
 
-func (c *client) unary(ctx context.Context, name string, payload []byte) ([]byte, error) {
+func (c *client) unary(ctx context.Context, name string, payload []byte, options ...grpc.CallOption) ([]byte, error) {
 	var out frame
-	if err := c.conn.Invoke(ctx, method(name), &frame{data: payload}, &out, forceCodec()); err != nil {
+	if err := c.conn.Invoke(ctx, method(name), &frame{data: payload}, &out, append(options, forceCodec())...); err != nil {
 		return nil, Error(err)
 	}
 	return out.data, nil
@@ -229,7 +230,28 @@ func (c *client) Register(ctx context.Context, payload []byte) ([]byte, error) {
 }
 
 func (c *client) Renew(ctx context.Context, payload []byte) ([]byte, error) {
-	return c.unary(ctx, agentv1.MethodRenew, payload)
+	var trailer metadata.MD
+	out, err := c.unary(ctx, agentv1.MethodRenew, payload, grpc.Trailer(&trailer))
+	var rejected RejectedError
+	if errors.As(err, &rejected) {
+		rejected.ServerTime = serverTime(trailer)
+		return nil, rejected
+	}
+	return out, err
+}
+
+// serverTime reads the controller's time from the trailer of a refusal. It is
+// the zero time when the controller told none that can be read.
+func serverTime(trailer metadata.MD) time.Time {
+	values := trailer.Get(agentv1.ServerTimeTrailer)
+	if len(values) != 1 {
+		return time.Time{}
+	}
+	at, err := time.Parse(time.RFC3339, values[0])
+	if err != nil {
+		return time.Time{}
+	}
+	return at
 }
 
 func (c *client) SendResult(ctx context.Context, payload []byte) error {
@@ -281,7 +303,12 @@ func (s *commandStream) Close() { s.cancel() }
 // RejectedError is a call the controller refused for authentication or lease
 // reasons; retrying with the same credentials cannot succeed until the lease
 // is renewed.
-type RejectedError struct{ err error }
+type RejectedError struct {
+	err error
+	// ServerTime is the controller's time, told when it refused a renewal for
+	// this host's clock, and zero otherwise. It is not signed.
+	ServerTime time.Time
+}
 
 func (e RejectedError) Error() string { return e.err.Error() }
 func (e RejectedError) Unwrap() error { return e.err }

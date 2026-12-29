@@ -25,6 +25,11 @@ const (
 	MaxCapabilitiesListed = 32
 )
 
+// ServerTimeTrailer is the gRPC trailer of a Renew call refused for the agent's
+// clock: the controller's time, RFC 3339 in UTC. It is not signed and only
+// words a message; an agent must not act on it or set a clock by it.
+const ServerTimeTrailer = "machinarchy-server-time"
+
 // ValidIdentifier reports whether value is a safe identifier. Identifiers are
 // also used as NATS subject tokens and JetStream consumer names.
 func ValidIdentifier(value string) bool {

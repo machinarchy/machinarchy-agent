@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — A wrong clock is said in words (5.4)
+
+- **Why:** a host with a wrong clock logged only "not authorized".
+- **Changed:** the refusal of `Renew` may carry the controller's time in the gRPC trailer `machinarchy-server-time` (form taken from controller 161.7, commit 4995211f, not yet in its `main`); the agent logs how far its clock is off. New constant `agentv1.ServerTimeTrailer`; no message or golden fixture changed, no version bump. The fake controller checks the skew of renewals as the controller does.
+- **Files:** `protocol/agentv1/messages.go`, `internal/transport/transport.go`, `internal/transport/transport_test.go`, `internal/app/app.go`, `internal/app/clock_test.go`, `internal/fakecontroller/fakecontroller.go`, `docs/protocol.md`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the wrong-clock tests failed before the change; `make check`. Not run: against the real controller.
+
 ## 2026-12-30 — Whoever joins gets a new key (5.3)
 
 - **Why:** a revoked agent came back with its old key, which the controller never lets in again, until somebody deleted the state file (ADR-134 §6 of the controller).

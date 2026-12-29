@@ -375,7 +375,7 @@ func (a *Agent) renew(ctx context.Context, client transport.Client, identity sta
 		LeaseID: identity.LeaseID, AgentVersion: truncate(a.version, 64), SentAt: time.Now().UTC()}
 	var response agentv1.RenewResponse
 	if err := a.roundTrip(ctx, client.Renew, agentv1.KindRenewRequest, request, agentv1.KindRenewResponse, &response); err != nil {
-		return state.Identity{}, err
+		return state.Identity{}, wordWrongClock(err, time.Now())
 	}
 	if response.RequestID != requestID || response.AgentID != identity.AgentID {
 		return state.Identity{}, errors.New("lease response does not match the request")
@@ -465,6 +465,25 @@ func (a *Agent) keepLease(ctx context.Context, client transport.Client, identity
 		}
 		identity = renewed
 	}
+}
+
+// wordWrongClock says how far off this clock is when a refusal carries the
+// controller's time. The time only words the error: it decides nothing. Less
+// than a minute apart is not what was refused, so the refusal stands alone.
+func wordWrongClock(err error, now time.Time) error {
+	var rejected transport.RejectedError
+	if !errors.As(err, &rejected) || rejected.ServerTime.IsZero() {
+		return err
+	}
+	off := now.Sub(rejected.ServerTime).Round(time.Second)
+	if off.Abs() < time.Minute {
+		return err
+	}
+	direction := "ahead of"
+	if off < 0 {
+		direction = "behind"
+	}
+	return fmt.Errorf("this host's clock is %s %s the controller's; set it right (see timedatectl): %w", off.Abs(), direction, err)
 }
 
 func (a *Agent) leaseValid() bool {

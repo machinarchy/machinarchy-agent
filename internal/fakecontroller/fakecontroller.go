@@ -24,6 +24,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
@@ -61,6 +62,10 @@ type Controller struct {
 	RenewError atomic.Pointer[agentv1.Error]
 	// AutoAck acknowledges terminal results as they arrive.
 	AutoAck atomic.Bool
+	// ClockAhead moves the clock renewals are checked against, in nanoseconds.
+	// NoServerTime answers a wrong clock as controllers before 0.14 did.
+	ClockAhead   atomic.Int64
+	NoServerTime atomic.Bool
 }
 
 type agent struct {
@@ -277,6 +282,17 @@ func (c *Controller) renew(ctx context.Context, in *frame) (*frame, error) {
 	key, _ := c.keyFor(request.AgentID)
 	if err := c.checkClientCert(ctx, key); err != nil {
 		return nil, err
+	}
+	// As the controller: a renewal dated outside the allowed skew is refused,
+	// and the refusal tells the server's time beside the status.
+	now := time.Now().Add(time.Duration(c.ClockAhead.Load()))
+	if d := now.Sub(request.SentAt); d > agentv1.MaxClockSkew || d < -agentv1.MaxClockSkew {
+		if !c.NoServerTime.Load() {
+			if err := grpc.SetTrailer(ctx, metadata.Pairs(agentv1.ServerTimeTrailer, now.UTC().Format(time.RFC3339))); err != nil {
+				c.report(err)
+			}
+		}
+		return nil, status.Error(codes.Unauthenticated, "not authorized")
 	}
 	response := &agentv1.RenewResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID, AgentID: request.AgentID}
 	if refusal := c.RenewError.Load(); refusal != nil {
