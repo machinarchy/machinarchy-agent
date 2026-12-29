@@ -18,7 +18,11 @@ machinarchy's `docs/runbook.md`.
 Exit code 78 means a restart cannot help. The systemd unit does not restart
 on it (`RestartPreventExitStatus=78`). Docker's restart policy cannot tell
 exit codes apart, so under compose stop the service (`docker compose stop`)
-until the host is re-enrolled. Every other failure exits 1 and is restarted.
+until the host is re-enrolled. Every other failure exits 1 and is restarted:
+under systemd without a limit, with a pause that grows from 5 seconds to a
+minute. The longer pause stays until the unit is stopped or restarted by hand.
+systemd older than 254 keeps 5 seconds and logs `Unknown key` for
+`RestartSteps` and `RestartMaxDelaySec`; that is harmless.
 
 ## Connection to the controller
 

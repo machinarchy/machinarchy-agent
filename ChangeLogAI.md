@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-29 — systemd no longer gives the agent up (5.2)
+
+- **Why:** after six ends within 40 s the unit stayed off until somebody came.
+- **Changed:** no start limit; the pause between restarts grows from 5 s to 60 s (systemd 254 and newer); exit code 78 still ends it. The verify script checks these settings also without systemd.
+- **Files:** `deployments/systemd/machinarchy-agent.service`, `scripts/verify-systemd-unit.sh`, `docs/runbook.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the new check failed before the unit change and passes after it. `make check`; `make systemd-verify` (systemd 255); the unit under systemd in containers with an agent that only exits: on 249 45 restarts in 240 s at 5 s, the two new keys logged as unknown; on 255 pauses grew to 60 s; on both, exit 78 left the unit failed.
+
 ## 2026-12-29 — Agents come back within half a minute after an outage (5.1)
 
 - **Why:** gRPC waited up to two minutes between connection tries, the renewal up to one, the command stream up to 30 s.

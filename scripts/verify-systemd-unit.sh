@@ -2,6 +2,17 @@
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# systemd-analyze accepts a unit that gives the agent up after a few failures,
+# so these settings are checked as text, also where there is no systemd.
+unit="${repo_root}/deployments/systemd/machinarchy-agent.service"
+for setting in StartLimitIntervalSec=0 Restart=on-failure RestartSec=5s \
+  RestartSteps=5 RestartMaxDelaySec=60s RestartPreventExitStatus=78; do
+  if ! grep -qx -- "${setting}" "${unit}"; then
+    echo "machinarchy-agent.service: missing ${setting}" >&2
+    exit 1
+  fi
+done
 if ! command -v systemd-analyze >/dev/null 2>&1; then
   echo "systemd-analyze not installed; skipping systemd unit verification."
   exit 0

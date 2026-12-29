@@ -10,6 +10,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
 - After an outage of the controller, agents are back within about half a
   minute. Before, an agent could wait up to two minutes for its next
   connection try.
+- systemd no longer gives the agent up after five restarts in five minutes. It
+  keeps restarting it, with a pause that grows to a minute (systemd 254 and
+  newer; older versions try every 5 seconds). Exit code 78 still stops it for
+  good.
 
 ## 0.13.5 - 2026-12-23
 
