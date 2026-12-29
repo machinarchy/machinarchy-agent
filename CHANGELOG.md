@@ -7,6 +7,14 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Fixed
 
+- After an outage of the controller, agents are back within about half a
+  minute. Before, an agent could wait up to two minutes for its next
+  connection try.
+
+## 0.13.5 - 2026-12-23
+
+### Fixed
+
 - A release is made only from a commit that the same run has tested.
 - A container image gets its version tag and `latest` only after it has been
   scanned and signed. An image that fails the scan stays untagged.

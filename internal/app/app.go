@@ -452,7 +452,7 @@ func (a *Agent) roundTrip(ctx context.Context, call func(context.Context, []byte
 // streamBackoff bounds the wait between command stream attempts.
 const (
 	streamBackoffFloor   = time.Second
-	streamBackoffCeiling = 30 * time.Second
+	streamBackoffCeiling = 10 * time.Second
 	// streamStable is how long a stream must have run before its failure
 	// resets the backoff.
 	streamStable = 10 * time.Second
@@ -604,7 +604,10 @@ func (e permanentError) Unwrap() error { return e.err }
 
 func permanent(err error) error { return permanentError{err: err} }
 
-// retry calls fn with jittered exponential backoff (1s..60s) until it
+// retryCeiling bounds the backoff of registration and lease renewal.
+const retryCeiling = 15 * time.Second
+
+// retry calls fn with jittered exponential backoff (1s..retryCeiling) until it
 // succeeds, returns a permanent error, or ctx ends.
 func retry[T any](ctx context.Context, logger *slog.Logger, what string, fn func() (T, error)) (T, error) {
 	delay := time.Second
@@ -630,7 +633,7 @@ func retry[T any](ctx context.Context, logger *slog.Logger, what string, fn func
 			return zero, ctx.Err()
 		case <-timer.C:
 		}
-		delay = min(delay*2, time.Minute)
+		delay = min(delay*2, retryCeiling)
 	}
 }
 

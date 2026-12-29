@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-29 — Agents come back within half a minute after an outage (5.1)
+
+- **Why:** gRPC waited up to two minutes between connection tries, the renewal up to one, the command stream up to 30 s.
+- **Changed:** the longest waits are 15 s for a connection try (±20%) and for registration and renewal, and 10 s for reopening the command stream; a connection try is given at least 10 s (gRPC default 20 s). The waits stay random. `CHANGELOG.md` also gets the missing 0.13.5 heading.
+- **Files:** `internal/transport/transport.go`, `internal/transport/transport_test.go`, `internal/app/app.go`, `internal/app/backoff_test.go`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the new tests failed before the change; `make check`.
+
 ## 2026-12-29 — A stable release sets the controller's agent version
 
 - **Why:** the owner does not want to edit `AGENT_REF` in the controller after each release.

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
@@ -108,6 +109,14 @@ func ParseServerURL(raw string, allowPlaintext bool) (target string, useTLS bool
 	return net.JoinHostPort(u.Hostname(), port), useTLS, nil
 }
 
+// connectParams keeps the wait between connection tries short, so that agents
+// are back soon after an outage; gRPC's default grows to two minutes. The
+// jitter spreads a fleet that lost the controller at the same moment.
+var connectParams = grpc.ConnectParams{
+	Backoff:           backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 15 * time.Second},
+	MinConnectTimeout: 10 * time.Second,
+}
+
 type client struct {
 	conn *grpc.ClientConn
 	up   atomic.Bool
@@ -153,6 +162,7 @@ func Dial(opts Options) (Client, error) {
 	}
 	dialOptions := []grpc.DialOption{
 		grpc.WithTransportCredentials(creds),
+		grpc.WithConnectParams(connectParams),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 30 * time.Second, Timeout: 20 * time.Second, PermitWithoutStream: true}),
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(agentv1.MaxCommandMessageBytes), grpc.MaxCallSendMsgSize(agentv1.MaxResultMessageBytes)),
 	}
