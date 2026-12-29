@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Point to the controller's new document paths (5.5)
+
+- **Why:** the controller moved `docs/operations.md` and `docs/runbook.md`.
+- **Changed:** `docs/operator/agents.md` and `docs/operator/runbook.md`.
+- **Files:** `README.md`, `docs/runbook.md`, `ChangeLogAI.md`.
+- **Checks run:** both target files and the `agent-gateway` heading seen in the sibling checkout `../machinarchy`.
+
 ## 2026-12-30 — The systemd guide no longer names `agent.creds` (5.5)
 
 - **Why:** the file is gone, so the two commands failed on it.

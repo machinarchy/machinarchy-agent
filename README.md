@@ -56,7 +56,7 @@ by the integration tests.
 ## Quick start (development)
 
 Run machinarchy with its agent gateway enabled (see its
-`docs/operations.md#agent-gateway`), then point the agent at the gateway URL:
+`docs/operator/agents.md#agent-gateway`), then point the agent at the gateway URL:
 
 ```bash
 cp .env.example .env

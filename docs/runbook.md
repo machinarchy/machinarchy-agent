@@ -4,7 +4,7 @@ Logs are JSON on stdout (`journalctl -u machinarchy-agent` or `docker logs`);
 read the `msg` and `error` fields.
 Each task ends with one `operation finished` line (`operation_id`,
 `capability`, `status`, `code`, `duration`). Controller-side symptoms are in
-machinarchy's `docs/runbook.md`.
+machinarchy's `docs/operator/runbook.md`.
 
 ## The agent exits at startup
 
@@ -125,7 +125,7 @@ change the key without stopping any agent:
 
 1. **Controller:** create the next key and announce it
    (`MACHINARCHY_AGENT_GATEWAY_NEXT_PUBLIC_KEY`, see machinarchy
-   `docs/operations.md`). `GET /api/v1/agents/controller-key` then returns
+   `docs/operator/agents.md`). `GET /api/v1/agents/controller-key` then returns
    both keys. The controller still signs with the current one.
 2. **Every agent:** pin both keys and restart (with a root executor, also list
    both keys, one per line, in `/etc/machinarchy/executor/trusted-keys`):
