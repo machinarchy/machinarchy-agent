@@ -91,8 +91,11 @@ refuses such a response.
    token, records the key and replies
    with `agent_id`, `host_id` and a `Lease`.
 2. **Lease.** The agent renews every `heartbeat_interval_ms`. A response with
-   `unknown_agent` or `lease_revoked` makes the agent delete its identity and
-   stop; it needs a new enrollment token to come back. While the lease is
+   `unknown_agent` or `lease_revoked` makes the agent delete its identity,
+   replace its key with a new one and stop; it needs a new enrollment token to
+   come back. At start, with a token configured, it joins with the new key
+   instead of stopping. Unsent results and catalogs of the old identity are
+   dropped. While the lease is
    expired, the agent leaves commands unacknowledged and reopens the command
    stream once the lease is renewed.
 3. **Commands.** `operation.request`, `operation.cancel` and `result.ack`:

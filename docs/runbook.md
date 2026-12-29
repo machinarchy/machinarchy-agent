@@ -11,8 +11,8 @@ machinarchy's `docs/runbook.md`.
 | `invalid configuration: ...` (exit 2) | A setting is missing or invalid. | `machinarchy-agent --check-config` names it. Production requires an `https://` server URL. |
 | `unsupported settings are set (remove them)` | A setting from an older version is still set. | Remove the listed variables. |
 | `agent is not registered and no enrollment token is configured` | No identity in the state file and no token. | Set `MACHINARCHY_AGENT_ENROLLMENT_TOKEN[_FILE]`. |
-| `controller rejected enrollment ...` (exit 78) | Wrong token, or this key was revoked. | Use the controller's token. A revoked host is re-admitted only with a new key: stop the agent, delete the state file, start again. |
-| `controller rejected this agent's identity ...` (exit 78) | An owner revoked the agent, or the controller no longer knows it; the identity is cleared. | Intended after a revocation. To re-admit the host, delete the state file and enrol it with a new token. |
+| `controller rejected enrollment ...` (exit 78) | The token is wrong, used or expired, or this key was revoked. | Use a new token. Agents up to 0.13 keep a revoked key: stop the agent, delete the state file, start again. |
+| `controller rejected this agent's identity ...` (exit 78) | An owner revoked the agent, or the controller no longer knows it; the identity is cleared. | Intended after a revocation. The agent has made a new key; to re-admit the host, give it a new token. |
 | state file errors (`permission`, `owner-only`) | The state directory is not `0700` and owned by the agent user. | Fix ownership and mode; never make it readable by others (it holds the private key). |
 
 Exit code 78 means a restart cannot help. The systemd unit does not restart
@@ -153,8 +153,11 @@ With local convergence off the agent waits for the controller.
 ## Revocation
 
 When an owner revokes the agent, its next lease renewal fails with
-`lease_revoked`; the agent clears its identity and stops. It cannot enrol
-again with the same key. With local convergence on it also forgets every
+`lease_revoked`; the agent clears its identity, replaces its key and stops.
+To bring the host back, give it a new token: nothing has to be deleted. Run
+`install.sh` with the new install blob, or set the token and start the service.
+A revoked host that still has a token it can use joins again at its next start,
+so remove reusable tokens from it. With local convergence on it also forgets every
 catalog and cancels queued operations. An agent that is revoked while it
 restarts offline applies its catalogs until the controller answers or they
 expire, at most 24 hours after signing.

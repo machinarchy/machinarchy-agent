@@ -14,6 +14,13 @@ notes and file-level details belong in `ChangeLogAI.md`.
   keeps restarting it, with a pause that grows to a minute (systemd 254 and
   newer; older versions try every 5 seconds). Exit code 78 still stops it for
   good.
+- A revoked host is joined again with a new token alone. The agent makes a new
+  key when the controller refuses its identity, so nobody has to delete the
+  state file; unsent results and catalogs of the old identity are dropped. A
+  host with a token it can still use joins again at its next start.
+- `install.sh` with a blob on a host that has run before joins it again, waits
+  up to a minute, and puts the previous identity and settings back if the host
+  has not joined or the script is interrupted.
 
 ## 0.13.5 - 2026-12-23
 

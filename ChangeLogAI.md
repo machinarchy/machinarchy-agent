@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Whoever joins gets a new key (5.3)
+
+- **Why:** a revoked agent came back with its old key, which the controller never lets in again, until somebody deleted the state file (ADR-134 §6 of the controller).
+- **Changed:** a signed `unknown_agent` or `lease_revoked` replaces the key in the same write that clears the identity, also without a configured token, so a token added later works; with a token at start the agent reconnects with the new certificate and joins. Joining drops operations and catalogs of the old identity (noted in ADR-0015 A5; one test changed with it). No state-file field added. `install.sh` with a blob puts the old identity aside and restores it unless the host joins.
+- **Files:** `internal/app/app.go`, `internal/app/rejoin_test.go`, `internal/app/offline_test.go`, `internal/fakecontroller/fakecontroller.go`, `scripts/install.sh`, `scripts/test-install.sh`, `docs/protocol.md`, `docs/runbook.md`, `docs/deployment/systemd.md`, `docs/architecture/decisions/ADR-0015-local-convergence.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the three rejoin tests failed before the change. In a systemd 255 container (linux/amd64) with the real installer and a throwaway fake controller: fresh install, rejoin by new blob, rejoin by token file alone, wrong token and interrupted installer on a working host, and v0.13.5 reading the state. `make check`.
+
 ## 2026-12-29 — systemd no longer gives the agent up (5.2)
 
 - **Why:** after six ends within 40 s the unit stayed off until somebody came.

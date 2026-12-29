@@ -18,6 +18,11 @@ readonly CONFIG_DIR="/etc/machinarchy-agent"
 readonly SERVICE_NAME="machinarchy-agent"
 readonly VERSION_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'
 readonly MAX_BLOB_BYTES=4096
+readonly DEFAULT_STATE_FILE="/var/lib/machinarchy-agent/state.json"
+JOIN_WAIT_SECONDS="${JOIN_WAIT_SECONDS:-60}"
+
+# Set while the previous identity is put aside, for on_exit.
+join_state="" join_dir="" join_was_active=0
 
 die() { echo "install.sh: $*" >&2; exit 1; }
 
@@ -33,6 +38,9 @@ Usage:
 --blob-file Read the install blob from FILE. --blob-stdin reads it from standard input.
             The blob is never accepted as an argument.
 --start     Enable and start the service after installing.
+            A blob on a host that joined before always joins it again, with a
+            new key: the service is started and the script waits. When the host
+            has not joined, its previous identity and settings are put back.
 --privileged
             Also install the root executor service, with an empty allow list.
             The first time it needs --host-id (the host's ID in the controller)
@@ -124,6 +132,86 @@ apply_blob() {
   mv -f -- "${tmp_env}" "${env_file}"
 }
 
+# joined STATE_FILE : the agent holds an identity of the controller.
+joined() { [[ -f "$1" ]] && grep -q '"identity":{' "$1"; }
+
+# set_aside STATE_FILE CONFIG_DIR : a blob always joins with a new key. A host
+# that has an identity keeps it, and its settings, as *.before until the new
+# join has worked. The state file is moved last: with it in place, the copies
+# are complete.
+set_aside() {
+  local state="$1" dir="$2" name
+  # A run that was killed left the previous identity behind.
+  joined "${state}" || restore_previous "${state}" "${dir}"
+  rm -f -- "${state}.before" "${dir}/agent.env.before" "${dir}/enrollment.token.before"
+  if ! joined "${state}"; then
+    rm -f -- "${state}"
+    return 0
+  fi
+  for name in agent.env enrollment.token; do
+    [[ ! -f "${dir}/${name}" ]] || cp -p -- "${dir}/${name}" "${dir}/${name}.before"
+  done
+  mv -f -- "${state}" "${state}.before"
+}
+
+# restore_previous STATE_FILE CONFIG_DIR : undo set_aside.
+restore_previous() {
+  local state="$1" dir="$2"
+  [[ -f "${state}.before" ]] || return 0
+  [[ ! -f "${dir}/agent.env.before" ]] || mv -f -- "${dir}/agent.env.before" "${dir}/agent.env"
+  if [[ -f "${dir}/enrollment.token.before" ]]; then
+    mv -f -- "${dir}/enrollment.token.before" "${dir}/enrollment.token"
+  else
+    rm -f -- "${dir}/enrollment.token"
+  fi
+  mv -f -- "${state}.before" "${state}"
+}
+
+# join_host SETTINGS CONFIG_DIR STATE_FILE OWNER TOKEN_OWNER : join with the
+# blob's settings and wait for the controller. on_exit puts the previous
+# identity back unless this succeeds.
+join_host() {
+  local settings="$1" dir="$2" state="$3" owner="$4" token_owner="$5" i
+  if systemctl is-active --quiet "${SERVICE_NAME}"; then join_was_active=1; fi
+  systemctl stop "${SERVICE_NAME}" || die "could not stop ${SERVICE_NAME}"
+  join_state="${state}" join_dir="${dir}"
+  set_aside "${state}" "${dir}"
+  apply_blob "${settings}" "${dir}" "${owner}" "${token_owner}"
+  systemctl reset-failed "${SERVICE_NAME}" 2>/dev/null || true
+  systemctl start "${SERVICE_NAME}" || die "could not start ${SERVICE_NAME}"
+  echo "Waiting until this host has joined ..."
+  for ((i = 0; i < JOIN_WAIT_SECONDS; i++)); do
+    if joined "${state}" || systemctl is-failed --quiet "${SERVICE_NAME}"; then break; fi
+    sleep 1
+  done
+  joined "${state}" || die "the host has not joined; see: journalctl -u ${SERVICE_NAME}"
+  join_state=""
+  rm -f -- "${state}.before" "${dir}/agent.env.before" "${dir}/enrollment.token.before"
+  echo "Joined."
+}
+
+# on_exit : also runs when the script is stopped in the middle of a join.
+on_exit() {
+  local status=$?
+  set +e
+  trap '' INT TERM HUP PIPE
+  if [[ -n "${join_state}" ]]; then
+    local restored=0
+    if [[ -f "${join_state}.before" ]] && ! joined "${join_state}"; then
+      systemctl stop "${SERVICE_NAME}"
+      restore_previous "${join_state}" "${join_dir}" && restored=1
+    fi
+    # It was stopped for the join, whether or not anything was moved yet.
+    if ((join_was_active)); then
+      systemctl reset-failed "${SERVICE_NAME}" 2>/dev/null
+      systemctl start "${SERVICE_NAME}"
+    fi
+    ((!restored)) || echo "install.sh: the previous identity and settings are back." >&2
+  fi
+  [[ -z "${work:-}" ]] || rm -rf -- "${work}"
+  exit "${status}"
+}
+
 # fetch_release VERSION WORKDIR : download, verify and extract; print the extracted directory.
 fetch_release() {
   local version="$1" work="$2" arch asset base listing
@@ -197,7 +285,8 @@ main() {
   fi
 
   work="$(umask 077 && mktemp -d)"
-  trap 'rm -rf -- "${work:-}"' EXIT
+  trap on_exit EXIT
+  trap 'exit 130' INT TERM HUP
   dir="$(fetch_release "${version}" "${work}")"
 
   case "${action}" in
@@ -227,17 +316,30 @@ main() {
     [[ -z "${controller_key}" ]] || install_args+=(--controller-key "${controller_key}")
   fi
   "${dir}/install-systemd.sh" ${install_args[@]+"${install_args[@]}"}
-  if [[ -n "${settings}" ]]; then
+  local state="" join=0
+  if [[ -f "${CONFIG_DIR}/agent.env" ]]; then
+    state="$(sed -n 's/^MACHINARCHY_AGENT_STATE_FILE=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
+  fi
+  state="${state:-${DEFAULT_STATE_FILE}}"
+  # A host that has run before is joined again now, not at some later start.
+  if [[ -n "${settings}" ]] && { ((start)) || [[ -f "${state}" || -f "${state}.before" ]]; }; then
+    join=1
+  fi
+  if ((join)); then
+    ((!start)) || systemctl enable "${SERVICE_NAME}"
+    join_host "${settings}" "${CONFIG_DIR}" "${state}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
+    echo "Configuration written to ${CONFIG_DIR}/agent.env; one-time token in ${CONFIG_DIR}/enrollment.token."
+  elif [[ -n "${settings}" ]]; then
     apply_blob "${settings}" "${CONFIG_DIR}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
     echo "Configuration written to ${CONFIG_DIR}/agent.env; one-time token in ${CONFIG_DIR}/enrollment.token."
     systemctl is-active --quiet "${SERVICE_NAME}" && systemctl restart "${SERVICE_NAME}"
   elif [[ ! -s "${CONFIG_DIR}/agent.env" ]]; then
     echo "No blob given: edit ${CONFIG_DIR}/agent.env before starting."
   fi
-  if ((start)); then
+  if ((start && !join)); then
     systemctl enable --now "${SERVICE_NAME}"
     echo "Service started."
-  else
+  elif ((!start && !join)); then
     echo "Start it with: systemctl enable --now ${SERVICE_NAME}"
   fi
   echo "After the agent registers, delete ${CONFIG_DIR}/enrollment.token."

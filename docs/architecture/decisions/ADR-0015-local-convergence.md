@@ -122,6 +122,9 @@ A5. **Re-enrollment** happens where it does today: at start, with a token
    one is created with the new agent ID. A running dispatcher never changes
    identity. Recorded results of the previous identity are still sent, after
    those of the new one, so that a controller that refuses them blocks nothing.
+   **Changed 2026-12-30** (roadmap 5.3, ADR-134 §6 of the controller): a
+   refused identity gets a new key in the same state update as A4, so those
+   results can no longer be signed; they are dropped when the agent joins.
 A6. **Other permanent renewal errors** end the agent, as today. Running work is
    drained as at any shutdown; identity and catalogs are kept. This means
    errors the controller answers: a renewed lease that cannot be saved is not
