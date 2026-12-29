@@ -252,3 +252,40 @@ jobs:
     with:
       release_tag: ${{ needs.orchestrate-release.outputs.new_release_tag }}
       ref: ${{ needs.orchestrate-release.outputs.release_sha || github.sha }}
+
+  # Tells the controller which agent its CI builds, after a stable release and
+  # its image (WORKFLOWS.md, "The controller's agent version"). Nothing needs
+  # this job, so its failure holds nothing back.
+  pin-controller:
+    name: Pin this release in the controller
+    needs: [orchestrate-release, publish-image]
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      needs.orchestrate-release.outputs.new_release_published == 'true' &&
+      needs.publish-image.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # An App of its own: it is installed on the controller only and can only
+      # write variables there, so the token needs no narrowing here.
+      - name: Create the controller variables token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.PIN_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: machinarchy
+
+      - name: Set MACHINARCHY_AGENT_REF
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          CONTROLLER: ${{ github.repository_owner }}/machinarchy
+          TAG: ${{ needs.orchestrate-release.outputs.new_release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a stable release tag: $TAG" >&2; exit 1; }
+          gh variable set MACHINARCHY_AGENT_REF --repo "$CONTROLLER" --body "$TAG"

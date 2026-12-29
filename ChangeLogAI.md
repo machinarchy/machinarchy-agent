@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-29 — A stable release sets the controller's agent version
+
+- **Why:** the owner does not want to edit `AGENT_REF` in the controller after each release.
+- **Changed:** a `pin-controller` job writes the release tag to the `machinarchy` variable `MACHINARCHY_AGENT_REF`, with a token of a second GitHub App. The controller does not read the variable yet.
+- **Files:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** actionlint v1.7.12 on `ci.yml`, YAML parse, `git diff --check`: pass. Not run: `zizmor` (not installed), `make check` (no code change), the job on GitHub.
+
 ## 2026-12-23 — ADR-0015 A6 no longer awaits approval
 
 - **Why:** the sentence was merged with #55 on 2026-12-22 and is in 0.13.4, but still said "awaiting owner approval". The owner confirms the wording by merging this branch.
