@@ -73,6 +73,19 @@ makes through the API.
 
 Without both secrets the release job fails. No personal access token is used.
 
+## The controller's agent version
+
+After a stable release and its image, the `pin-controller` job of `ci.yml`
+writes the release tag to the Actions variable `MACHINARCHY_AGENT_REF` of
+`machinarchy`, whose CI builds that agent. One-time setup:
+
+1. Create a second GitHub App with one repository permission, **Variables: read
+   and write**, and install it on `machinarchy` only.
+2. Add its client ID and private key to this repository as the Actions secrets
+   `PIN_APP_CLIENT_ID` and `PIN_APP_PRIVATE_KEY`.
+
+Without them the job fails; the release and the image are already published.
+
 ## Release channels
 
 The branch you merge into decides what is released:
