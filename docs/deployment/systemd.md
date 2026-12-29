@@ -129,8 +129,8 @@ Protect credentials so only the Agent account can read them:
 ```bash
 sudo chown root:machagent /etc/machinarchy-agent/agent.env
 sudo chmod 0640 /etc/machinarchy-agent/agent.env
-sudo chown machagent:machagent /etc/machinarchy-agent/agent.creds /etc/machinarchy-agent/enrollment.token
-sudo chmod 0600 /etc/machinarchy-agent/agent.creds /etc/machinarchy-agent/enrollment.token
+sudo chown machagent:machagent /etc/machinarchy-agent/enrollment.token
+sudo chmod 0600 /etc/machinarchy-agent/enrollment.token
 ```
 
 The installer deliberately does not enable or start the service. Validate the

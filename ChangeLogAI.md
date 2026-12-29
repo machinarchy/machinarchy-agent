@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — The systemd guide no longer names `agent.creds` (5.5)
+
+- **Why:** the file is gone, so the two commands failed on it.
+- **Changed:** `chown` and `chmod` name only the token file.
+- **Files:** `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Checks run:** `grep -rn agent.creds docs` finds nothing.
+
 ## 2026-12-30 — One log line for each task (5.5)
 
 - **Why:** a task that succeeded, or was refused or cancelled, left nothing in the log.
