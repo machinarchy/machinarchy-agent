@@ -117,6 +117,14 @@ mv "${tmp}/join/lib/state.json" "${tmp}/join/lib/state.json.before"
 echo '{}' >"${tmp}/join/lib/state.json"
 set_aside "${tmp}/join/lib/state.json" "${tmp}/join/etc"
 grep -q '"new"' "${tmp}/join/lib/state.json.before" || fail "left-over identity lost"
+# The agent's user owns the state folder: a link it puts in the place of the
+# state file must not make root move a file into the folder behind the link.
+mkdir "${tmp}/join/elsewhere"
+rm -f -- "${tmp}/join/lib/state.json"
+ln -s "${tmp}/join/elsewhere" "${tmp}/join/lib/state.json"
+restore_previous "${tmp}/join/lib/state.json" "${tmp}/join/etc" || fail "a link stopped the repair"
+[[ -z "$(ls -A "${tmp}/join/elsewhere")" ]] || fail "a file was moved through a link of the agent's user"
+grep -q '"new"' "${tmp}/join/lib/state.json" || fail "identity lost behind a link"
 
 # A first join that fails leaves no token and no service that waits.
 fresh_join() {
@@ -526,6 +534,12 @@ STUB_AGENT_URL='@SERVER_AGENT_URL@' piped "${token}" && fail "no address"; untou
 expect_fail "not from a Machinarchy server" run --version "${version}" "${token}"
 run --version "${version}" "${token}" 2>&1 | grep -q mae_ && fail "the token was printed by the GitHub script"
 
+# An early end deletes only the script's own folder, not one that root's
+# environment names.
+fresh_host; mkdir -p "${tmp}/precious"
+work="${tmp}/precious" piped "${token}" --blob-file "${tmp}/good.blob" && fail "a token and a blob"
+[[ -d "${tmp}/precious" ]] || fail "a folder named by the environment was deleted"
+
 # No token on a new host: asked on the terminal, or an error that says what to run.
 fresh_host
 piped && fail "a new host without a token and without a terminal"
@@ -607,7 +621,7 @@ for how in argument typed blob; do
   args=(); input=/dev/null
   [[ "${how}" != argument ]] || args=("${token}")
   [[ "${how}" != blob ]] || input="${tmp}/good.blob"
-  PATH="${spy}" JOIN_WAIT_SECONDS=2 token=x typed=x settings=x input=x input_blob=x input_lines=x blob=x raw=x decoded=x value=x line=x out=x \
+  PATH="${spy}" JOIN_WAIT_SECONDS=2 token=x typed=x settings=x input=x input_blob=x input_lines=x blob=x raw=x decoded=x value=x line=x out=x ignored=x \
     "$(PATH=/usr/bin:/bin command -v bash)" "${tmp}/agent.sh" ${args[@]+"${args[@]}"} <"${input}" >"${tmp}/whole" 2>&1 ||
     fail "spied ${how}: $(cat "${tmp}/whole")"
   [[ -s "${SPY}" ]] || fail "nothing was spied on"

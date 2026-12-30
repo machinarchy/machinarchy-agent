@@ -1,5 +1,14 @@
 # AI Change Log
 
+## 2026-12-31 — Security review of the whole installer (7.1b)
+
+- **Why:** the fixes in 5529d79 were not reviewed again, and the 6.3 part of `install.sh` (released in 0.15.0) had only a self review.
+- **Found and fixed (Medium, both from 6.3):** a server's script sets its exit trap before it makes its download folder, so an early error ran `rm -rf` on the folder an exported `work` named; `restore_previous` moved `state.json.before` onto a name in the folder of the agent's user, so a link there to another folder made root put a file of that user's choice into it.
+- **Found and fixed (Low):** `ignored`, which can hold a line of a blob, is now dropped from the environment like the other names.
+- **Left (Low):** the download from a server has no size limit, and it accepts any certificate, so somebody on the path can fill the disk (the checksum still refuses the archive); a named pipe as `--blob-file` can hang; two runs at the same time are not kept apart.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the review read `install.sh`, and `install-systemd.sh` and `internal/rootexec/allowfile.go` as far as it calls them. Both Medium tests failed before their fix; `ignored` has no test that fails without it. Every target of `make check` passed, not as one `make check` run (systemd unit verification skipped: no `systemd-analyze`). In the first race run, on a machine loaded by other sessions, four tests in `internal/{app,dispatch,ephemeral}` hit their time limits, two of them again when repeated under load; all three packages passed in full once it was quieter. Not run: containers, SELinux, arm64, a real server.
+
 ## 2026-12-31 — The token join on Ubuntu 24.04 and AlmaLinux 9 (7.1)
 
 - **Why:** the installer's token was tried with systemd on Debian 12 only, with a stand-in for `curl`.

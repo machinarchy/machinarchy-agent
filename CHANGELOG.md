@@ -54,6 +54,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
 - `install.sh` names each placeholder a server fills in only once. Before, a
   server that replaced all of them put checksum lines outside a comment, and the
   shell tried to run them.
+- `install.sh` from a server that stopped early (a wrong argument, a missing
+  tool) deleted the folder named by the variable `work`, when root's
+  environment exported one. It now deletes only its own download folder.
+- A join that puts the previous identity back no longer follows a link in the
+  agent's state folder. The agent's own user could use one to make the
+  installer, as root, move a file into another folder.
 
 ## 0.13.5 - 2026-12-23
 

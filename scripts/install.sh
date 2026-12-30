@@ -31,7 +31,7 @@ set -euo pipefail
 # The names that hold the token or the blob. One that the environment exports
 # would pass what the script puts into it on to every program it starts.
 set +a
-unset -v token typed settings input input_blob input_lines blob raw decoded value line out lines
+unset -v token typed settings input input_blob input_lines blob raw decoded value line out lines ignored
 
 # Empty when the script comes through a pipe: then $0 is the shell, not a file
 # of ours, and standard input is the script itself.
@@ -60,6 +60,8 @@ JOIN_WAIT_SECONDS="${JOIN_WAIT_SECONDS:-60}"
 
 # Set while the previous identity is put aside, for on_exit.
 join_state="" join_dir="" join_was_active=0 join_since=""
+# The download folder, which on_exit deletes; never one from the environment.
+work=""
 # A script from a server is deleted after it has installed.
 remove_self=""
 
@@ -334,6 +336,9 @@ restore_previous() {
   else
     rm -f -- "${dir}/enrollment.token"
   fi
+  # The folder is the agent's: a link there to another folder would make mv put
+  # the file into that one.
+  rm -f -- "${state}" || return 1
   mv -f -- "${state}.before" "${state}"
 }
 
