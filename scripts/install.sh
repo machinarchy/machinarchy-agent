@@ -1,30 +1,51 @@
 #!/usr/bin/env bash
 # Machinarchy Agent installer. Published as a release asset next to the archives.
 #
-#   sudo bash install.sh --version vX.Y.Z --blob-file agent.blob [--start]
-#   sudo bash install.sh --version vX.Y.Z --blob-file agent.blob --privileged --host-id ID
+#   sudo bash install.sh --version vX.Y.Z --blob-file agent.blob
+#   sudo bash install.sh --version vX.Y.Z --blob-file agent.blob --privileged
 #   sudo bash install.sh --version vX.Y.Z --uninstall [--purge [--yes]]
 #   sudo bash install.sh --version vX.Y.Z --rollback [--privileged]
 #
 # The install blob (printed by `machinarchy hosts add --agent`) holds a one-time
 # token. It is read from a file or standard input, never from the command line.
 # The archive is verified against the release checksums before anything runs.
+#
+# Two sources, one script. As a release asset it downloads from GitHub. A
+# Machinarchy server that hands it out fills in @SERVER_BASE@ and @SERVER_SUMS@
+# (its own address and the lines of its checksums.txt); then the archive comes
+# from that server, and one paste does everything:
+#
+#   sudo bash agent.sh <<'END'
+#   BLOB
+#   lines for the root executor's allow list, if any
+#   END
 set -euo pipefail
 
 readonly REPO="machinarchy/machinarchy-agent"
 readonly DEFAULT_VERSION="@RELEASE_TAG@" # stamped by the release workflow
+# Filled in by a server that hands out this script; unfilled from GitHub.
+readonly SERVER_BASE="@SERVER_BASE@"
+readonly SERVER_SUMS="@SERVER_SUMS@"
 readonly AGENT_GROUP="machagent"
 readonly CONFIG_DIR="/etc/machinarchy-agent"
 readonly SERVICE_NAME="machinarchy-agent"
 readonly VERSION_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'
 readonly MAX_BLOB_BYTES=4096
+readonly MAX_INPUT_BYTES=65536 # the blob and the lines together
+readonly SERVER_URL_PATTERN='^https?://[][A-Za-z0-9.:_-]+(/[A-Za-z0-9._~/-]*)?$'
+readonly EXEC_BIN="/usr/local/libexec/machinarchy/executor"
+readonly EXEC_CONFIG_DIR="/etc/machinarchy/executor"
 readonly DEFAULT_STATE_FILE="/var/lib/machinarchy-agent/state.json"
 JOIN_WAIT_SECONDS="${JOIN_WAIT_SECONDS:-60}"
 
 # Set while the previous identity is put aside, for on_exit.
-join_state="" join_dir="" join_was_active=0
+join_state="" join_dir="" join_was_active=0 join_since=""
+# A script from a server is deleted after it has installed.
+remove_self=""
 
 die() { echo "install.sh: $*" >&2; exit 1; }
+
+from_server() { [[ "${SERVER_BASE}" != @*@ ]]; }
 
 usage() {
   cat <<'USAGE'
@@ -36,15 +57,19 @@ Usage:
 
 --version   Release tag to install (defaults to the tag this script was released with).
 --blob-file Read the install blob from FILE. --blob-stdin reads it from standard input.
-            The blob is never accepted as an argument.
---start     Enable and start the service after installing.
-            A blob on a host that joined before always joins it again, with a
-            new key: the service is started and the script waits. When the host
-            has not joined, its previous identity and settings are put back.
+            The blob is never accepted as an argument. On standard input, lines
+            for the root executor's allow list may follow it, or come alone for
+            a host that has joined; they imply --privileged. A script handed
+            out by a Machinarchy server reads standard input without the flag.
+            A blob enables and starts the service, waits until the host has
+            joined and then deletes the token and the blob file. It always joins
+            with a new key; when that fails, the previous identity and settings
+            are put back.
+--start     Without a blob, enable and start the service after installing.
 --privileged
             Also install the root executor service, with an empty allow list.
-            The first time it needs --host-id (the host's ID in the controller)
-            and the controller key, from the blob or --controller-key.
+            The host's ID and the controller key are taken from the join; on a
+            host that has not joined, give --host-id and --controller-key.
             With --rollback, restore the previous root executor only.
 USAGE
 }
@@ -94,6 +119,67 @@ parse_blob() {
   done <<<"${decoded}"
   [[ -n "${seen_url}" && -n "${seen_key}" && -n "${seen_token}" ]] || die "the blob must set the server URL, controller key and enrolment token"
   printf '%s' "${out}"
+}
+
+# split_input TEXT : set input_blob to the leading lines that are base64 and
+# input_lines to the rest, which starts at the first line with any other
+# character (every line of an allow list has a space or a dot).
+split_input() {
+  local line rest=0
+  input_blob="" input_lines=""
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    line="${line%$'\r'}"
+    if ((!rest)) && [[ "${line}" =~ ^[[:space:]]*[A-Za-z0-9+/=]*[[:space:]]*$ ]]; then
+      input_blob+="${line}"
+    else
+      rest=1
+      input_lines+="${line}"$'\n'
+    fi
+  done <<<"$1"
+  input_blob="${input_blob//[[:space:]]/}"
+}
+
+# blob_name BLOB : the host's name, when the blob of a checked input has one. It
+# is only shown.
+blob_name() {
+  local name
+  name="$(tr -d '[:space:]' <<<"$1" | base64 -d 2>/dev/null | sed -n 's/^MACHINARCHY_AGENT_NAME=//p' | head -n 1)" || true
+  if [[ "${name}" =~ ^[A-Za-z0-9._-]{1,253}$ ]]; then printf '%s' "${name}"; fi
+}
+
+# package_of TOOL FAMILY : the package that holds TOOL.
+package_of() {
+  case "$1" in
+    sha256sum|base64) echo coreutils ;;
+    cmp) echo diffutils ;;
+    getent) if [[ "$2" == debian ]]; then echo libc-bin; else echo glibc; fi ;;
+    groupadd|useradd|usermod) if [[ "$2" == debian ]]; then echo passwd; elif [[ "$2" == suse ]]; then echo shadow; else echo shadow-utils; fi ;;
+    systemctl) echo systemd ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# check_tools [OS_RELEASE] : name everything that is missing at once, with the
+# command that installs it on this system.
+check_tools() {
+  local release="${1:-/etc/os-release}" tool package family="" install="install" missing=() packages=""
+  for tool in curl tar gzip sha256sum base64 cmp grep sed getent groupadd useradd usermod systemctl; do
+    command -v "${tool}" >/dev/null 2>&1 || missing+=("${tool}")
+  done
+  ((${#missing[@]})) || return 0
+  if [[ -r "${release}" ]]; then
+    family="$(sed -n -e 's/^ID=//p' -e 's/^ID_LIKE=//p' "${release}" | tr '\n"' '  ')"
+  fi
+  case " ${family} " in
+    *" debian "*|*" ubuntu "*) family=debian install="apt-get install" ;;
+    *" fedora "*|*" rhel "*|*" amzn "*) family=fedora install="dnf install" ;;
+    *suse*) family=suse install="zypper install" ;;
+  esac
+  for tool in "${missing[@]}"; do
+    package="$(package_of "${tool}" "${family}")"
+    [[ " ${packages} " == *" ${package} "* ]] || packages="${packages:+${packages} }${package}"
+  done
+  die "required commands not found: ${missing[*]}; first run: ${install} ${packages}"
 }
 
 # apply_blob SETTINGS CONFIG_DIR OWNER_SPEC : merge validated settings into
@@ -167,9 +253,79 @@ restore_previous() {
   mv -f -- "${state}.before" "${state}"
 }
 
+# why_not SINCE : the reason for a failed join, in words, from the agent's log.
+why_not() {
+  local why
+  why="$(journalctl -u "${SERVICE_NAME}" --no-pager -o cat --since "$1" 2>/dev/null | grep -o -e '"error":.*' -e '^invalid configuration: .*' | tail -n 1)" || true
+  # Only the message, not the rest of the log line.
+  why="${why#\"error\":\"}"
+  why="${why%%\",\"*}"
+  why="${why%\"\}}"
+  case "${why}" in
+    *enrollment_rejected*|*"rejected enrollment"*) echo "the token was used already, or its time is over; make a new command on the server" ;;
+    *"this is another server"*) echo "the server at that address is not the one that made this command" ;;
+    *clock*) echo "this machine's clock is wrong; set it right (see timedatectl): ${why}" ;;
+    *"connection refused"*|*timeout*|*"deadline"*|*"no such host"*|*"no route"*|*unreachable*) echo "no answer from the server; check the address and the firewall (outgoing)" ;;
+    *"not authorized"*|*Unauthenticated*|*PermissionDenied*) echo "the server refuses this machine; check its clock (see timedatectl): ${why}" ;;
+    "") echo "see: journalctl -u ${SERVICE_NAME}" ;;
+    *) echo "${why}" ;;
+  esac
+}
+
+# lease_of STATE_FILE : when the lease of the identity ends.
+lease_of() { grep -o '"lease_expires_at":"[^"]*"' "$1" 2>/dev/null | head -n 1 || true; }
+
+# confirm_lease STATE_FILE BEFORE : registering does not check the clock, a
+# renewal does. The restarted agent renews at once.
+confirm_lease() {
+  local i
+  for ((i = 0; i < JOIN_WAIT_SECONDS; i++)); do
+    [[ "$(lease_of "$1")" == "$2" ]] || return 0
+    if systemctl is-failed --quiet "${SERVICE_NAME}"; then break; fi
+    sleep 1
+  done
+  return 1
+}
+
+# host_id_of STATE_FILE : the host's ID in the controller. The state file is the
+# agent's, so only a plain identifier is taken from it.
+host_id_of() {
+  local id
+  id="$(grep -o '"host_id":"[^"]*"' "$1" 2>/dev/null | head -n 1 | cut -d'"' -f4)" || true
+  [[ "${id}" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || return 1
+  printf '%s' "${id}"
+}
+
+# add_lines BINARY DIR LINES : add the pasted lines to the marked block of the
+# allow list; BINARY checks and merges them.
+add_lines() {
+  local binary="$1" dir="$2" temp
+  temp="$(mktemp "${dir}/.new.XXXXXX")"
+  if ! "${binary}" --merge-allow-list "${dir}/allow" <<<"$3" >"${temp}"; then
+    rm -f -- "${temp}"
+    die "the lines were not added to ${dir}/allow"
+  fi
+  if cmp -s -- "${temp}" "${dir}/allow"; then rm -f -- "${temp}"; return 0; fi
+  chown "$(id -u):$(id -g)" "${temp}"
+  chmod 0644 "${temp}"
+  mv -f -- "${temp}" "${dir}/allow"
+}
+
+# show_allowed FILE : everything the list allows, not only what was added now.
+show_allowed() {
+  local lines
+  lines="$(grep -v -E '^[[:space:]]*(#|$)' "$1" 2>/dev/null)" || true
+  if [[ -z "${lines}" ]]; then
+    echo "The root service is installed; its list is empty, so it may do nothing yet."
+  else
+    echo "Machinarchy may do this as root on this machine ($1):"
+    printf '  %s\n' "${lines//$'\n'/$'\n'  }" | LC_ALL=C tr -d '\000-\010\013-\037\177'
+  fi
+}
+
 # join_host SETTINGS CONFIG_DIR STATE_FILE OWNER TOKEN_OWNER : join with the
-# blob's settings and wait for the controller. on_exit puts the previous
-# identity back unless this succeeds.
+# blob's settings and wait for the controller. Unless this succeeds, on_exit
+# puts the previous identity back, or leaves no token behind.
 join_host() {
   local settings="$1" dir="$2" state="$3" owner="$4" token_owner="$5" i
   if systemctl is-active --quiet "${SERVICE_NAME}"; then join_was_active=1; fi
@@ -179,15 +335,15 @@ join_host() {
   apply_blob "${settings}" "${dir}" "${owner}" "${token_owner}"
   systemctl reset-failed "${SERVICE_NAME}" 2>/dev/null || true
   systemctl start "${SERVICE_NAME}" || die "could not start ${SERVICE_NAME}"
+  join_since="@$(date +%s)"
   echo "Waiting until this host has joined ..."
   for ((i = 0; i < JOIN_WAIT_SECONDS; i++)); do
     if joined "${state}" || systemctl is-failed --quiet "${SERVICE_NAME}"; then break; fi
     sleep 1
   done
-  joined "${state}" || die "the host has not joined; see: journalctl -u ${SERVICE_NAME}"
+  joined "${state}" || die "the host has not joined: $(why_not "${join_since}")"
   join_state=""
   rm -f -- "${state}.before" "${dir}/agent.env.before" "${dir}/enrollment.token.before"
-  echo "Joined."
 }
 
 # on_exit : also runs when the script is stopped in the middle of a join.
@@ -196,19 +352,26 @@ on_exit() {
   set +e
   trap '' INT TERM HUP PIPE
   if [[ -n "${join_state}" ]]; then
-    local restored=0
+    local restored=0 fresh=0
     if [[ -f "${join_state}.before" ]] && ! joined "${join_state}"; then
       systemctl stop "${SERVICE_NAME}"
       restore_previous "${join_state}" "${join_dir}" && restored=1
+    elif ! joined "${join_state}"; then
+      # There is nothing to go back to: no service that waits, and no token.
+      fresh=1
+      systemctl stop "${SERVICE_NAME}"
+      systemctl disable --quiet "${SERVICE_NAME}"
+      rm -f -- "${join_dir}/enrollment.token"
     fi
     # It was stopped for the join, whether or not anything was moved yet.
-    if ((join_was_active)); then
+    if ((join_was_active && !fresh)); then
       systemctl reset-failed "${SERVICE_NAME}" 2>/dev/null
       systemctl start "${SERVICE_NAME}"
     fi
     ((!restored)) || echo "install.sh: the previous identity and settings are back." >&2
   fi
   [[ -z "${work:-}" ]] || rm -rf -- "${work}"
+  [[ -z "${remove_self}" ]] || rm -f -- "${remove_self}"
   exit "${status}"
 }
 
@@ -221,6 +384,11 @@ fetch_release() {
     *) die "unsupported CPU architecture: $(uname -m) (amd64 and arm64 only)" ;;
   esac
   asset="machinarchy-agent_${version}_linux_${arch}.tar.gz"
+  if from_server; then
+    fetch_server "${asset}" "${work}"
+    unpack "${version}" "${work}" "${arch}"
+    return
+  fi
   base="https://github.com/${REPO}/releases/download/${version}"
 
   for name in "${asset}" checksums.txt; do
@@ -240,9 +408,34 @@ fetch_release() {
     echo "Note: gh is not installed; only the checksum was verified (it detects corruption, not a compromised release)." >&2
   fi
 
-  tar -xzf "${work}/${asset}" -C "${work}"
-  [[ -d "${work}/machinarchy-agent_${version}_linux_${arch}" ]] || die "unexpected archive layout"
-  printf '%s\n' "${work}/machinarchy-agent_${version}_linux_${arch}"
+  unpack "${version}" "${work}" "${arch}"
+}
+
+# unpack VERSION WORKDIR ARCH : extract the verified archive; print its directory.
+unpack() {
+  local dir="$2/machinarchy-agent_$1_linux_$3"
+  tar -xzf "${dir}.tar.gz" -C "$2"
+  [[ -d "${dir}" ]] || die "unexpected archive layout"
+  printf '%s\n' "${dir}"
+}
+
+# fetch_server ASSET WORKDIR : download from the server and verify. The checksum
+# is in this script, and the script's own is in the command that was pasted, so
+# the download needs no trusted certificate. A broken off download goes on.
+fetch_server() {
+  local asset="$1" work="$2" listing try
+  [[ "${SERVER_BASE}" =~ ${SERVER_URL_PATTERN} ]] || die "this script has no valid server address"
+  listing="$(grep -F -e "  ${asset}" <<<"${SERVER_SUMS}" || true)"
+  [[ "$(wc -l <<<"${listing}")" -eq 1 && -n "${listing}" ]] || die "this server has no ${asset}"
+  for try in 1 2 3 4 5; do
+    if curl --fail --silent --show-error --insecure --proto '=https,http' --connect-timeout 20 \
+      --speed-limit 1 --speed-time 60 --continue-at - --output "${work}/${asset}" "${SERVER_BASE%/}/install/${asset}"; then
+      break
+    fi
+    ((try < 5)) || die "could not download ${asset} from ${SERVER_BASE}"
+    sleep 2
+  done
+  (cd "${work}" && sha256sum --check --status <<<"${listing}") || die "checksum mismatch for ${asset}; nothing was installed"
 }
 
 main() {
@@ -266,12 +459,16 @@ main() {
     esac
   done
 
+  local input=""
   [[ "$(id -u)" -eq 0 ]] || die "run as root (for example: sudo bash install.sh ...)"
   [[ "$(uname -s)" == "Linux" ]] || die "Linux only"
   [[ "${version}" =~ ${VERSION_PATTERN} ]] || die "pass --version vX.Y.Z (this script has no release tag stamped in)"
-  for tool in curl tar sha256sum base64 systemctl; do
-    command -v "${tool}" >/dev/null 2>&1 || die "required command not found: ${tool}"
-  done
+  if from_server && [[ "${action}" == install ]]; then
+    [[ ! -f "$0" ]] || remove_self="$0"
+    trap on_exit EXIT
+    if [[ -z "${blob_source}" && ! -t 0 ]]; then blob_source="-"; fi
+  fi
+  check_tools
   if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
 
   if [[ -n "${host_id}${controller_key}" ]] && { ((!privileged)) || [[ "${action}" != install ]]; }; then
@@ -279,10 +476,24 @@ main() {
   fi
   if ((privileged)) && [[ "${action}" == uninstall ]]; then die "--uninstall always removes the root executor; drop --privileged"; fi
 
-  local settings=""
-  if [[ -n "${blob_source}" ]]; then
-    settings="$(parse_blob "${blob_source}")" # validate before downloading anything
+  local settings="" lines="" blob="" name=""
+  if [[ "${blob_source}" == "-" ]]; then
+    input="$(head -c $((MAX_INPUT_BYTES + 1)))" || true
+    ((${#input} <= MAX_INPUT_BYTES)) || die "standard input is larger than ${MAX_INPUT_BYTES} bytes"
+    split_input "${input}"
+    blob="${input_blob}" lines="${input_lines}"
+    if [[ -n "${blob}" ]]; then
+      settings="$(parse_blob - <<<"${blob}")" # validate before downloading anything
+      name="$(blob_name "${blob}")"
+    elif [[ -z "${lines}" ]] && ! from_server; then
+      die "no blob on standard input"
+    fi
+  elif [[ -n "${blob_source}" ]]; then
+    settings="$(parse_blob "${blob_source}")"
+    name="$(blob_name "$(cat -- "${blob_source}")")"
   fi
+  # Lines are for the root service, and a paste from a server brings it along.
+  if [[ -n "${lines}" ]] || { from_server && [[ -n "${settings}" ]]; }; then privileged=1; fi
 
   work="$(umask 077 && mktemp -d)"
   trap on_exit EXIT
@@ -303,46 +514,86 @@ main() {
       exit 0 ;;
   esac
 
-  local install_args=() line
+  # A bad line is refused before anything is installed.
+  if [[ -n "${lines}" ]]; then
+    "${dir}/machinarchy-agent" --merge-allow-list /dev/null <<<"${lines}" >/dev/null \
+      || die "a line for the root service is refused (or this release cannot add lines); nothing was installed"
+  fi
+
+  local state="" line
+  if [[ -f "${CONFIG_DIR}/agent.env" ]]; then
+    state="$(sed -n 's/^MACHINARCHY_AGENT_STATE_FILE=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
+  fi
+  state="${state:-${DEFAULT_STATE_FILE}}"
+  if [[ -n "${lines}" && -z "${settings}" ]] && ! joined "${state}"; then
+    die "this host has not joined; the lines need a blob before them"
+  fi
+
+  if [[ -z "${settings}" ]]; then
+    if ((privileged)); then
+      # An installed root service keeps its host and keys.
+      [[ -n "${host_id}" || -s "${EXEC_CONFIG_DIR}/host-id" ]] || host_id="$(host_id_of "${state}")" || host_id=""
+      if [[ -z "${controller_key}" && ! -s "${EXEC_CONFIG_DIR}/trusted-keys" && -f "${CONFIG_DIR}/agent.env" ]]; then
+        controller_key="$(sed -n 's/^MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
+      fi
+    fi
+    install_services "${dir}" "${privileged}" "${host_id}" "${controller_key}"
+    [[ -z "${lines}" ]] || add_lines "${dir}/machinarchy-agent" "${EXEC_CONFIG_DIR}" "${lines}"
+    if ((start)); then
+      systemctl enable --now "${SERVICE_NAME}"
+      echo "Service started."
+    elif [[ ! -s "${CONFIG_DIR}/agent.env" ]]; then
+      echo "No blob given: edit ${CONFIG_DIR}/agent.env before starting."
+    elif ! systemctl is-active --quiet "${SERVICE_NAME}"; then
+      echo "Start it with: systemctl enable --now ${SERVICE_NAME}"
+    fi
+    echo "Machinarchy Agent ${version} is installed."
+    ((!privileged)) || show_allowed "${EXEC_CONFIG_DIR}/allow"
+    return 0
+  fi
+
+  # Join: the agent alone first, because the root service needs the host's ID.
+  install_services "${dir}" 0 "" "" >/dev/null
+  systemctl enable --quiet "${SERVICE_NAME}"
+  join_host "${settings}" "${CONFIG_DIR}" "${state}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
+  rm -f -- "${CONFIG_DIR}/enrollment.token"
+  # /dev/stdin and the like are no file of the operator's to delete.
+  [[ "${blob_source}" == "-" || "${blob_source}" == /dev/* || "${blob_source}" == /proc/* ]] || rm -f -- "${blob_source}"
+
+  local id lease
+  id="$(host_id_of "${state}")" || id=""
+  lease="$(lease_of "${state}")"
   if ((privileged)); then
-    install_args+=(--privileged)
-    [[ -z "${host_id}" ]] || install_args+=(--host-id "${host_id}")
-    # The controller's public key, which the root executor trusts.
     if [[ -z "${controller_key}" ]]; then
       while IFS= read -r line; do
         [[ "${line}" == MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=* ]] && controller_key="${line#*=}"
       done <<<"${settings}"
     fi
-    [[ -z "${controller_key}" ]] || install_args+=(--controller-key "${controller_key}")
+    # Restarts the agent, which so gets the root service's group.
+    install_services "${dir}" 1 "${host_id:-${id}}" "${controller_key}" >/dev/null
+    [[ -z "${lines}" ]] || add_lines "${dir}/machinarchy-agent" "${EXEC_CONFIG_DIR}" "${lines}"
+  else
+    [[ ! -f "${EXEC_BIN}" ]] || echo "Note: the root service still has its old host and keys; run again with --privileged to change them."
+    systemctl restart "${SERVICE_NAME}"
   fi
-  "${dir}/install-systemd.sh" ${install_args[@]+"${install_args[@]}"}
-  local state="" join=0
-  if [[ -f "${CONFIG_DIR}/agent.env" ]]; then
-    state="$(sed -n 's/^MACHINARCHY_AGENT_STATE_FILE=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
+  if ! confirm_lease "${state}" "${lease}"; then
+    ((!privileged)) || show_allowed "${EXEC_CONFIG_DIR}/allow" # the lines are added already
+    die "the host has joined, but the server does not renew its lease: $(why_not "${join_since}")"
   fi
-  state="${state:-${DEFAULT_STATE_FILE}}"
-  # A host that has run before is joined again now, not at some later start.
-  if [[ -n "${settings}" ]] && { ((start)) || [[ -f "${state}" || -f "${state}.before" ]]; }; then
-    join=1
+  if [[ -n "${name}" ]]; then echo "Joined as ${name}."; else echo "Joined. Host ID ${id}."; fi
+  ((!privileged)) || show_allowed "${EXEC_CONFIG_DIR}/allow"
+}
+
+# install_services DIR PRIVILEGED HOST_ID CONTROLLER_KEY : run the release's
+# own installer.
+install_services() {
+  local args=()
+  if (($2)); then
+    args+=(--privileged)
+    [[ -z "$3" ]] || args+=(--host-id "$3")
+    [[ -z "$4" ]] || args+=(--controller-key "$4")
   fi
-  if ((join)); then
-    ((!start)) || systemctl enable "${SERVICE_NAME}"
-    join_host "${settings}" "${CONFIG_DIR}" "${state}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
-    echo "Configuration written to ${CONFIG_DIR}/agent.env; one-time token in ${CONFIG_DIR}/enrollment.token."
-  elif [[ -n "${settings}" ]]; then
-    apply_blob "${settings}" "${CONFIG_DIR}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
-    echo "Configuration written to ${CONFIG_DIR}/agent.env; one-time token in ${CONFIG_DIR}/enrollment.token."
-    systemctl is-active --quiet "${SERVICE_NAME}" && systemctl restart "${SERVICE_NAME}"
-  elif [[ ! -s "${CONFIG_DIR}/agent.env" ]]; then
-    echo "No blob given: edit ${CONFIG_DIR}/agent.env before starting."
-  fi
-  if ((start && !join)); then
-    systemctl enable --now "${SERVICE_NAME}"
-    echo "Service started."
-  elif ((!start && !join)); then
-    echo "Start it with: systemctl enable --now ${SERVICE_NAME}"
-  fi
-  echo "After the agent registers, delete ${CONFIG_DIR}/enrollment.token."
+  "$1/install-systemd.sh" ${args[@]+"${args[@]}"}
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

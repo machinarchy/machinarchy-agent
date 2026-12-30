@@ -161,7 +161,8 @@ With local convergence off the agent waits for the controller.
 When an owner revokes the agent, its next lease renewal fails with
 `lease_revoked`; the agent clears its identity, replaces its key and stops.
 To bring the host back, give it a new token: nothing has to be deleted. Run
-`install.sh` with the new install blob, or set the token and start the service.
+`install.sh` with the new install blob (it waits for the join and says why it
+failed), or set the token and start the service.
 A revoked host that still has a token it can use joins again at its next start,
 so remove reusable tokens from it. With local convergence on it also forgets every
 catalog and cancels queued operations. An agent that is revoked while it

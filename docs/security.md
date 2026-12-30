@@ -31,7 +31,10 @@ controller key along with the request.
 ## Root executor service (privileged tasks)
 
 ADR-0007, machinarchy ADR-075 §4. Off unless installed
-(`install.sh --privileged`), with an empty allow list.
+(`install.sh --privileged`), with an empty allow list. `install.sh` adds the
+lines a person pasted on standard input, into a marked block; it refuses
+folders, `exec.run` and `executor.upgrade`. A paste decides what the root
+executor may do, so read it (ADR-0016).
 
 | Property | Detail |
 |---|---|

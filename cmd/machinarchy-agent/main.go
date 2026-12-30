@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/internal/app"
 	"github.com/machinarchy/machinarchy-agent/internal/config"
 	"github.com/machinarchy/machinarchy-agent/internal/metrics"
+	"github.com/machinarchy/machinarchy-agent/internal/rootexec"
 	"github.com/machinarchy/machinarchy-agent/internal/state"
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 )
@@ -43,11 +45,19 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 	checkConfig := flags.Bool("check-config", false, "validate configuration and exit")
 	showKey := flags.Bool("public-key", false, "print the agent's public identity key (creating state if needed) and exit")
 	healthcheck := flags.Bool("healthcheck", false, "exit 0 if the agent is enrolled and holds an unexpired lease (container HEALTHCHECK)")
+	mergeAllow := flags.String("merge-allow-list", "", "print the root executor's allow list in `file` with the lines on standard input added (install.sh)")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if *showVersion {
 		_, _ = fmt.Fprintf(stdout, "machinarchy-agent %s (commit %s, built %s, protocol v%d)\n", Version, Commit, BuildTime, agentv1.ProtocolVersion)
+		return 0
+	}
+	if *mergeAllow != "" {
+		if err := mergeAllowList(*mergeAllow, os.Stdin, stdout); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return 1
+		}
 		return 0
 	}
 	if *healthcheck {
@@ -107,4 +117,38 @@ func exitCode(err error) int {
 		return exitNeedsOperator
 	}
 	return 1
+}
+
+// maxAllowInput bounds the list and the pasted lines that are merged into it.
+const maxAllowInput = 64 << 10
+
+// mergeAllowList writes the allow list at path, with the lines of stdin added
+// to its marked block, to stdout. It writes no file.
+func mergeAllowList(path string, stdin io.Reader, stdout io.Writer) error {
+	read := func(reader io.Reader) (string, error) {
+		data, err := io.ReadAll(io.LimitReader(reader, maxAllowInput+1))
+		if err == nil && len(data) > maxAllowInput {
+			err = errors.New("the allow list or the pasted lines are too large")
+		}
+		return string(data), err
+	}
+	file, err := os.Open(path) //nolint:gosec // G304: the operator names the file
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	list, err := read(file)
+	if err != nil {
+		return err
+	}
+	lines, err := read(stdin)
+	if err != nil {
+		return err
+	}
+	merged, err := rootexec.MergeAllowList(list, lines)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(stdout, merged)
+	return err
 }

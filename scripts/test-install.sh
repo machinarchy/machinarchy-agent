@@ -86,8 +86,10 @@ join_case() { # join_case ACCEPT(0|1) [KILL] : run join_host with a stubbed serv
             if ((accept)); then echo '{"identity":{"agent_id":"new"}}'; else echo '{}'; fi >"${tmp}/join/lib/state.json"
           fi ;;
         is-failed) ((!accept)) ;;
+        is-active) return "${inactive:-0}" ;;
       esac
     }
+    journalctl() { echo "${journal:-}"; }
     sleep() { :; }
     trap on_exit EXIT
     trap 'exit 130' INT TERM HUP
@@ -115,6 +117,87 @@ mv "${tmp}/join/lib/state.json" "${tmp}/join/lib/state.json.before"
 echo '{}' >"${tmp}/join/lib/state.json"
 set_aside "${tmp}/join/lib/state.json" "${tmp}/join/etc"
 grep -q '"new"' "${tmp}/join/lib/state.json.before" || fail "left-over identity lost"
+
+# A first join that fails leaves no token and no service that waits.
+fresh_join() {
+  rm -rf -- "${tmp}/join"; mkdir -p "${tmp}/join/etc" "${tmp}/join/lib"; : >"${tmp}/join/calls"
+  (
+    systemctl() {
+      echo "$*" >>"${tmp}/join/calls"
+      case "$1" in is-active) return 1 ;; is-failed) return 0 ;; esac
+    }
+    journalctl() { echo '{"level":"ERROR","error":"controller rejected enrollment; check the enrollment token (enrollment_rejected: x)"}'; }
+    sleep() { :; }
+    trap on_exit EXIT
+    join_host "${settings}" "${tmp}/join/etc" "${tmp}/join/lib/state.json" "${me}" "${me}"
+  ) >"${tmp}/join/out" 2>&1
+}
+fresh_join && fail "a refused first join reported success"
+grep -q 'used already, or its time is over' "${tmp}/join/out" || fail "reason: $(cat "${tmp}/join/out")"
+[[ ! -e "${tmp}/join/etc/enrollment.token" ]] || fail "a token was left after a refused join"
+grep -q '^disable ' "${tmp}/join/calls" || fail "the service was left enabled"
+grep -q '^start ' <(tail -n 1 "${tmp}/join/calls") && fail "a service without identity was started again"
+
+# Every reason is said in words.
+while IFS='|' read -r logged words; do
+  out="$( journalctl() { echo "\"error\":\"${logged}\""; }; why_not @0 )"
+  grep -q -- "${words}" <<<"${out}" || fail "why_not '${logged}': ${out}"
+done <<'REASONS'
+transport: authentication handshake failed: this is another server: no pinned key|not the one that made this command
+dial tcp 10.0.0.1:9443: connect: connection refused|no answer from the server
+context deadline exceeded|no answer from the server
+the server's certificate is not valid at this time: check this host's clock|clock is wrong
+this host's clock is 5m0s ahead of the controller's|clock is wrong
+rpc error: code = PermissionDenied desc = not authorized|check its clock
+something new|something new
+REASONS
+
+out="$( journalctl() { echo "invalid configuration: enrollment token must be 32-256 characters"; }; why_not @0 )"
+grep -q 'token must be 32-256' <<<"${out}" || fail "a configuration error is not told: ${out}"
+
+out="$( journalctl() { echo '"error":"something new","retry_in":"1s"}'; }; why_not @0 )"
+[[ "${out}" == "something new" ]] || fail "more than the message: ${out}"
+
+# Input: the blob, then the lines.
+split_input $'QUJD\r\nREVG=\n\nexecutor.probe\nconfig.apply file /etc/motd\nQUJD'
+[[ "${input_blob}" == "QUJDREVG=" ]] || fail "blob part: ${input_blob}"
+[[ "${input_lines}" == $'executor.probe\nconfig.apply file /etc/motd\nQUJD\n' ]] || fail "line part: ${input_lines}"
+split_input 'config.apply package nginx'
+[[ -z "${input_blob}" && -n "${input_lines}" ]] || fail "lines alone"
+[[ "$(blob_name "$(blob $'MACHINARCHY_AGENT_NAME=web-1\n')")" == web-1 ]] || fail "name"
+[[ -z "$(blob_name "$(blob $'MACHINARCHY_AGENT_NAME=$(id)\n')")" ]] || fail "an odd name was taken"
+
+# The host's ID comes from the state file, and only a plain one.
+echo '{"identity":{"agent_id":"a","host_id":"host-9","lease_expires_at":"2030-01-01T00:00:00Z"}}' >"${tmp}/state"
+[[ "$(host_id_of "${tmp}/state")" == host-9 ]] || fail "host ID"
+echo '{"identity":{"host_id":"../x y"}}' >"${tmp}/state"
+host_id_of "${tmp}/state" >/dev/null && fail "an odd host ID was taken"
+# A renewal moves the lease; without one the join is not confirmed.
+( systemctl() { return 1; }; sleep() { :; }; JOIN_WAIT_SECONDS=2
+  confirm_lease "${tmp}/state" old || exit 1
+  confirm_lease "${tmp}/state" "$(lease_of "${tmp}/state")" && exit 1
+  exit 0 ) || fail "confirm_lease"
+
+# Lines are merged by the binary; a refusal or nothing new changes nothing.
+mkdir -p "${tmp}/exec"; printf '# mine\n' >"${tmp}/exec/allow"
+printf '#!/usr/bin/env bash\ncat "$2"; while IFS= read -r l; do [[ "$l" != bad ]] || exit 1; [[ -z "$l" ]] || grep -qxF "$l" "$2" || echo "$l"; done\n' >"${tmp}/merge"
+chmod +x "${tmp}/merge"
+add_lines "${tmp}/merge" "${tmp}/exec" "system.facts" || fail "add_lines"
+[[ "$(cat "${tmp}/exec/allow")" == $'# mine\nsystem.facts' ]] || fail "lines not added"
+( add_lines "${tmp}/merge" "${tmp}/exec" bad ) >/dev/null 2>&1 && fail "a refused line was accepted"
+[[ "$(cat "${tmp}/exec/allow")" == $'# mine\nsystem.facts' ]] || fail "a refusal changed the list"
+compgen -G "${tmp}/exec/.new.*" >/dev/null && fail "a temporary list was left"
+out="$(show_allowed "${tmp}/exec/allow")"
+grep -q '^  system.facts$' <<<"${out}" || fail "list not shown: ${out}"
+grep -q 'mine' <<<"${out}" && fail "a comment was shown as allowed"
+printf '# nothing\n' >"${tmp}/exec/allow"
+grep -q 'its list is empty' <<<"$(show_allowed "${tmp}/exec/allow")" || fail "empty list"
+
+# Missing tools are named at once, with this system's packages.
+printf 'ID="amzn"\n' >"${tmp}/os-release"
+# shellcheck disable=SC2329 # check_tools calls this command
+out="$( (command() { [[ "$2" != gzip && "$2" != tar && "$2" != useradd ]]; }; check_tools "${tmp}/os-release") 2>&1)" && fail "missing tools accepted"
+grep -q 'tar gzip useradd; first run: dnf install tar gzip shadow-utils' <<<"${out}" || fail "missing tools: ${out}"
 set -e
 
 # --- end-to-end with stubs ------------------------------------------------
@@ -127,6 +210,9 @@ for arch in amd64 arm64; do
     printf '#!/usr/bin/env bash\necho "%s $*" >> "${STUB_LOG}"\n[[ -z "${STUB_FAIL:-}" ]]\n' "${s}" >"${tmp}/pkg/${pkg}/${s}.sh"
     chmod 0755 "${tmp}/pkg/${pkg}/${s}.sh"
   done
+  # Stands in for the binary's --merge-allow-list check.
+  printf '#!/usr/bin/env bash\n! grep -q exec.run\n' >"${tmp}/pkg/${pkg}/machinarchy-agent"
+  chmod 0755 "${tmp}/pkg/${pkg}/machinarchy-agent"
   tar -czf "${fixture}/${pkg}.tar.gz" -C "${tmp}/pkg" "${pkg}"
 done
 (cd "${fixture}" && sha256sum ./*.tar.gz | sed 's# \./# #' >checksums.txt)
@@ -142,11 +228,12 @@ S
 printf '#!/bin/sh\n[ "$1" = "-u" ] && echo 0 || /usr/bin/id "$@"\n' >"${stubs}/id"
 printf '#!/bin/sh\nif [ "$1" = "-m" ]; then echo "${STUB_ARCH:-x86_64}"; else echo Linux; fi\n' >"${stubs}/uname"
 printf '#!/bin/sh\nexit 0\n' >"${stubs}/systemctl"
+for s in getent groupadd useradd usermod; do cp "${stubs}/systemctl" "${stubs}/${s}"; done
 chmod +x "${stubs}"/*
 # The installer sees only the stubs and the tools linked here, so a real gh on
 # this machine (CI runners ship one in /usr/bin) is never used.
 tools="${tmp}/tools"; mkdir "${tools}"
-for t in base64 basename bash cat chmod chown cp grep gzip head mktemp mv rm sed sha256sum tail tar tr wc; do
+for t in base64 basename bash cat chmod chown cmp cp cut date grep gzip head mktemp mv rm sed sha256sum tail tar tr wc; do
   ln -s "$(command -v "${t}")" "${tools}/${t}"
 done
 export STUB_LOG="${tmp}/log" FIXTURE="${fixture}"
@@ -182,16 +269,60 @@ run --version "${version}" --rollback --privileged >/dev/null || fail "privilege
 grep -q '^rollback-systemd --privileged$' "${STUB_LOG}" || fail "rollback --privileged not passed"
 expect_fail "only used with --privileged" run --version "${version}" --host-id host-1
 expect_fail "always removes the root executor" run --version "${version}" --uninstall --privileged
-# With a blob the key comes from it. install.sh would then write to /etc, so the
-# stubbed installer fails to stop it there.
+# A join installs the agent alone first; install.sh would then write to /etc, so
+# the stubbed installer fails to stop it there.
 : >"${STUB_LOG}"
-STUB_FAIL=1 run --version "${version}" --blob-file "${tmp}/good.blob" --privileged --host-id host-1 >/dev/null 2>&1 && fail "stub should fail"
-grep -q '^install-systemd --privileged --host-id host-1 --controller-key AbC+/=,dEf=$' "${STUB_LOG}" || fail "blob key not passed"
+STUB_FAIL=1 run --version "${version}" --blob-file "${tmp}/good.blob" --privileged >/dev/null 2>&1 && fail "stub should fail"
+grep -q '^install-systemd $' "${STUB_LOG}" || fail "the agent is installed before the root service"
+[[ -e "${tmp}/good.blob" ]] || fail "the blob of a failed run was deleted"
 : >"${STUB_LOG}"
 run --version "${version}" --privileged --host-id host-1 --controller-key KEY= >/dev/null 2>&1 || fail "privileged install failed"
 grep -q '^install-systemd --privileged --host-id host-1 --controller-key KEY=$' "${STUB_LOG}" || fail "privileged args not passed"
 : >"${STUB_LOG}"
 run --version "${version}" >/dev/null 2>&1 || fail "plain install failed"
 grep -q '^install-systemd $' "${STUB_LOG}" || fail "a plain install must not ask for the root executor"
+
+# Lines: checked before anything is installed, and only for a host that joined.
+: >"${STUB_LOG}"
+expect_fail "nothing was installed" run --version "${version}" --blob-stdin <<<"$(cat "${tmp}/good.blob")"$'\n'"exec.run now"
+grep -q '^install-systemd' "${STUB_LOG}" && fail "installer ran after a refused line"
+expect_fail "has not joined" run --version "${version}" --blob-stdin <<<"system.facts"
+expect_fail "no blob on standard input" run --version "${version}" --blob-stdin </dev/null
+expect_fail "larger than" run --version "${version}" --blob-stdin <<<"$(head -c 70000 /dev/zero | tr '\0' 'A')"
+
+# A script from a server: it downloads from there, reads standard input without
+# a flag, brings the root service along and deletes itself.
+server() { # server SUMS_FILE : write the filled-in script
+  local sums; sums="$(cat "$1")"
+  local script; script="$(cat "${repo_root}/scripts/install.sh")"
+  script="${script/'readonly SERVER_BASE="@SERVER_BASE@"'/'readonly SERVER_BASE="https://ops.example.com"'}"
+  script="${script/'readonly SERVER_SUMS="@SERVER_SUMS@"'/"readonly SERVER_SUMS=\"${sums}\""}"
+  script="${script/'readonly DEFAULT_VERSION="@RELEASE_TAG@"'/"readonly DEFAULT_VERSION=\"${version}\""}"
+  printf '%s\n' "${script}" >"${tmp}/agent.sh"
+}
+cat >"${stubs}/curl" <<'S'
+#!/usr/bin/env bash
+echo "curl $*" >> "${STUB_LOG}"
+out="" url=""
+while (($#)); do case "$1" in --output) out="$2"; shift 2 ;; http*) url="$1"; shift ;; *) shift ;; esac; done
+[[ "${url}" == https://ops.example.com/install/* ]] || exit 22
+cp "${FIXTURE}/$(basename "${url}")" "${out}"
+S
+served() { PATH="${stubs}:${tools}" bash "${tmp}/agent.sh"; }
+server "${fixture}/checksums.txt"
+: >"${STUB_LOG}"
+served </dev/null >/dev/null 2>&1 || fail "update from a server failed"
+grep -q '^install-systemd $' "${STUB_LOG}" || fail "an update without a blob must change nothing else"
+grep -q 'github' "${STUB_LOG}" && fail "a script from a server reached for GitHub"
+[[ ! -e "${tmp}/agent.sh" ]] || fail "the script was left behind"
+server "${fixture}/checksums.txt"
+: >"${STUB_LOG}"
+STUB_FAIL=1 served <"${tmp}/good.blob" >/dev/null 2>&1 && fail "stub should fail"
+grep -q '^install-systemd $' "${STUB_LOG}" || fail "the blob on standard input was not read"
+[[ ! -e "${tmp}/agent.sh" ]] || fail "the script was left behind after a failure"
+server "${fixture}/checksums.txt"
+: >"${STUB_LOG}"
+FIXTURE="${tmp}/release-bad" expect_fail "checksum mismatch" served </dev/null
+grep -q '^install-systemd' "${STUB_LOG}" && fail "installer ran after a failed checksum from a server"
 
 echo "install.sh tests passed."

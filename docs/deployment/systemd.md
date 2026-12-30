@@ -2,8 +2,9 @@
 
 The supported native deployment is a Linux AMD64 or ARM64 binary managed by
 systemd. No distribution is tested or certified. `install.sh` needs `bash`,
-`curl`, `tar`, `sha256sum`, `base64`, `systemctl`, `getent`, `groupadd` and
-`useradd`.
+`curl`, `tar`, `gzip`, `sha256sum`, `base64`, `cmp`, `grep`, `sed`,
+`systemctl`, `getent`, `groupadd`, `useradd` and `usermod`; it names what is
+missing with the package for the system.
 
 The release archive contains the binary, systemd units, environment
 file template, installer, uninstaller, rollback helper and this guide.
@@ -40,10 +41,12 @@ verifies the checksum (and the build attestation when `gh` is installed), runs
 printed by `machinarchy hosts add --agent` to `agent.blob` on the host, then:
 
 ```bash
-curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-file agent.blob --start
+curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-file agent.blob
 ```
 
-Delete `agent.blob` afterwards; it holds the one-time token.
+The script ends when the host has joined, or with the reason why not: the token
+was used or is over, no answer from the server, another server, or a wrong
+clock. After a join it deletes `agent.blob` and the token.
 
 That command runs `install.sh` as root trusting HTTPS and the GitHub repository.
 To check the script first, download it from a pinned tag and verify it before
@@ -55,22 +58,45 @@ BASE="https://github.com/machinarchy/machinarchy-agent/releases/download/${VERSI
 curl --fail --location --proto '=https' --tlsv1.2 --remote-name "${BASE}/install.sh"
 grep -F "  install.sh" <(curl --fail --location --proto '=https' --tlsv1.2 "${BASE}/checksums.txt") | sha256sum --check
 gh attestation verify install.sh --repo machinarchy/machinarchy-agent
-sudo bash install.sh --blob-file agent.blob --start
+sudo bash install.sh --blob-file agent.blob
 ```
 
 - The blob is read from `--blob-file` or `--blob-stdin`, never from an argument.
   Only the server URL, controller key and one-time token are accepted (an agent
   name sent by an older controller is dropped).
-- Existing settings in `agent.env` are kept; the token is stored in
-  `/etc/machinarchy-agent/enrollment.token` (mode `0600`). Delete it after the
-  agent registers; a missing token file does not stop later starts.
+- Existing settings in `agent.env` are kept. The token is in
+  `/etc/machinarchy-agent/enrollment.token` (mode `0600`) until the join ends,
+  and is removed then, whether it worked or not.
+- On standard input (`--blob-stdin`), lines for the root executor's allow list
+  may follow the blob, one per line, or come alone for a host that has joined.
+  They install the root executor ([section 9](#9-root-executor-service-privileged-tasks)).
 - Upgrade: run again with a newer `--version` and no blob. Roll back with
   `--rollback`; remove with `--uninstall [--purge [--yes]]` (add `--version` to pin a tag).
 - The checksum only detects corruption; the attestation is the publisher check.
-- A blob on a host that has run before joins it again with a new key: the script
-  restarts the service and waits up to a minute. If the host has not joined (a
-  wrong, used or expired token, or no answer), or the script is interrupted, the
-  previous identity, `agent.env` and token are put back.
+- A blob always joins with a new key and enables and starts the service. The
+  script waits up to a minute for the join, then for the first renewal of the
+  lease. If the host has not joined, or the script is interrupted, the previous
+  identity, `agent.env` and token are put back; a host that had none is left
+  with no token and a disabled service.
+
+### From a Machinarchy server
+
+A server that hands out this script fills in its own address and the checksums
+of the archives (`@SERVER_BASE@`, `@SERVER_SUMS@`: the lines of
+`checksums.txt`). The script then downloads from
+`SERVER_BASE/install/ARCHIVE`, not from GitHub. It does not check the
+certificate of that download: the checksum in the script does, and the script's
+own checksum is in the pasted command. It reads standard input without a flag,
+installs the root executor with a blob, and deletes itself:
+
+```bash
+sudo bash agent.sh <<'END'
+BLOB
+config.apply file /etc/motd
+END
+```
+
+Run it again with no input to update the agent to the server's release.
 
 ## 2. Install or upgrade
 
@@ -290,11 +316,14 @@ first. Tested with systemd 255 on an Ubuntu 24.04 amd64 virtual machine; arm64,
 physical hardware and other distributions have not been tested.
 
 ```bash
-sudo bash install.sh --blob-file agent.blob --privileged --host-id HOST_ID --start
+sudo bash install.sh --blob-file agent.blob --privileged
 ```
 
-`HOST_ID` is the host's ID in the controller; the blob does not carry it. On an
-installed agent, without a blob, add `--controller-key KEY` (or `KEY1,KEY2`).
+The host's ID and the controller key come from the join. Without a blob, on a
+host that has joined, they are read from its state and `agent.env`; give
+`--host-id ID` and `--controller-key KEY` (or `KEY1,KEY2`) otherwise. A later
+blob changes the root executor's host and keys only with `--privileged`. Its
+allow list stays, also when the host joins another server.
 From an extracted archive, pass the same options to `install-systemd.sh`, with
 `--controller-key`.
 
@@ -309,7 +338,14 @@ It creates the group `machinarchy-exec`, adds `machagent`, and installs:
 | `/var/lib/machinarchy-executor` | replay ledger, task log, probe file |
 | `machinarchy-executor.socket`, `machinarchy-executor@.service` | the socket at `/run/machinarchy/executor.sock` and one instance per connection |
 
-Nothing runs until you name tasks: `sudoedit /etc/machinarchy/executor/allow`
+The installer can add lines that were pasted with the blob. It puts them
+between `# machinarchy: begin` and `# machinarchy: end`, never changes a line
+outside, adds no line twice, and ends by showing everything the list allows.
+It refuses them all if one is not an exact line for one target, names a folder,
+or is `exec.run` or `executor.upgrade`: write those by hand. **Read the lines
+before pasting: they are root on the host.**
+
+Nothing runs until lines name tasks: `sudoedit /etc/machinarchy/executor/allow`
 (`executor.probe`, `executor.upgrade`, `system.facts`, `exec.run`). No restart
 is needed. For SSH hosts, add the login user with
 `sudo usermod -aG machinarchy-exec USER`; it applies to new sessions.

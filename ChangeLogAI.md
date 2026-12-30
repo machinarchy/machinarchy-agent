@@ -1,5 +1,13 @@
 # AI Change Log
 
+## 2026-12-30 — One paste installs, joins and prepares (6.3)
+
+- **Why:** ADR-135 §3–§5 of the controller and ADR-0016.
+- **Changed:** `install.sh` takes the archive from GitHub or from a server that filled in `@SERVER_BASE@`/`@SERVER_SUMS@`; a blob always starts and waits for the join and one lease renewal, and says why not; the host ID comes from the state file; lines after the blob go into the marked block of the allow list; no token is left; missing tools are named with packages. New flag `--merge-allow-list` checks and merges the lines in Go with the protocol module's rules (beyond the step's listed files: the rules are Go). `install-systemd.sh` keeps the rollback copy when nothing changed. No wire change.
+- **Behaviour changes:** a blob starts the service without `--start`; a failed first join disables the service and removes the token.
+- **Files:** `scripts/{install.sh,install-systemd.sh,test-install.sh}`, `cmd/machinarchy-agent/{main.go,main_test.go}`, `internal/rootexec/{allowfile.go,allowfile_test.go}`, `docs/{security,runbook}.md`, `docs/deployment/systemd.md`, ADR-0016, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped: no systemd-analyze); `make vuln` found nothing. In systemd containers on amd64 (Debian 13 systemd 257, Ubuntu 24.04 systemd 255, AlmaLinux 9 systemd 252) with a throwaway `fakecontroller` server: paste with lines, the same paste again, update, lines alone, a refused line, used token, another server, no answer, wrong clock, repeat install. Self security review of the diff. Not run: arm64, SELinux, the real controller, an independent review.
+
 ## 2026-12-30 — Accept a certificate signed by a pinned controller key (6.2)
 
 - **Why:** ADR-135 §1 of the controller and ADR-0016: no certificate files and no CA file.
