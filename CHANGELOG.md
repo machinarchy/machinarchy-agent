@@ -22,6 +22,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
   into `bash`.
 - A Machinarchy server can hand out `install.sh` with its address and checksums
   filled in; one paste then installs from that server, root executor included.
+- A script handed out by a Machinarchy server takes the one-time token as an
+  argument (`curl … | sudo bash -s -- TOKEN`), asks for it on the terminal when
+  a new host has none, and takes allow-list lines as `--allow`. On a joined host
+  with the root service, lines without a blob or token change only the list.
 - Installing the release that is installed already keeps the earlier rollback
   copy.
 

@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — The installer takes a token (7.1)
+
+- **Why:** ADR-137 of the controller. The owner started the step before phase 6 is merged and before ADR-137 is in the controller's `main` (CI was stuck).
+- **Changed:** in a script a server hands out, `install.sh` takes the token as an argument or asks for it on `/dev/tty`, with the server's `@SERVER_AGENT_URL@` and `@SERVER_KEYS@` checked as a blob is; `--allow LINE` adds allow-list lines; lines without a blob or token on a joined host with the root service change only the list (also for standard input); an unknown argument is not printed. ADR-0016 amended.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `docs/deployment/systemd.md`, `docs/architecture/decisions/ADR-0016-join-with-one-paste.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped). In a Debian 12 container with systemd (amd64), against `fakecontroller`, with a stand-in for `curl`: piped start with `sudo` asking for a password, typed token, Ctrl-C at the question, update, lines only, token as argument, no terminal. Not run: Ubuntu, Alma, real `curl`, SELinux, arm64, a real server, an independent security review.
+
 ## 2026-12-30 — Shellcheck warnings of the CI runner (6.3)
 
 - **Why:** the deployment check of PR 69 failed: the runner's shellcheck is older than the local 0.11.0.

@@ -316,8 +316,13 @@ server() { # server SUMS_FILE : write the filled-in script
   script="${script/'readonly SERVER_BASE="@SERVER_BASE@"'/'readonly SERVER_BASE="https://ops.example.com"'}"
   script="${script/'readonly SERVER_SUMS="@SERVER_SUMS@"'/"readonly SERVER_SUMS=\"${sums}\""}"
   script="${script/'readonly DEFAULT_VERSION="@RELEASE_TAG@"'/"readonly DEFAULT_VERSION=\"${version}\""}"
+  script="${script/'readonly SERVER_AGENT_URL="@SERVER_AGENT_URL@"'/"readonly SERVER_AGENT_URL=\"${STUB_AGENT_URL-https://ops.example.com:9443}\""}"
+  script="${script/'readonly SERVER_KEYS="@SERVER_KEYS@"'/"readonly SERVER_KEYS=\"${STUB_KEYS-AbC+/=,dEf=}\""}"
+  script="${script/'readonly DEFAULT_STATE_FILE="/var/lib/machinarchy-agent/state.json"'/"readonly DEFAULT_STATE_FILE=\"${tmp}/joined.json\""}"
+  script="${script/'readonly CONFIG_DIR="/etc/machinarchy-agent"'/"readonly CONFIG_DIR=\"${tmp}/no-config\""}"
   printf '%s\n' "${script}" >"${tmp}/agent.sh"
 }
+echo '{"identity":{"host_id":"host-9"}}' >"${tmp}/joined.json"
 cat >"${stubs}/curl" <<'S'
 #!/usr/bin/env bash
 echo "curl $*" >> "${STUB_LOG}"
@@ -436,6 +441,92 @@ repoint "${tmp}/agent.sh" DEFAULT_STATE_FILE "${STUB_STATE}"
 PATH="${stubs}:${tools}" bash "${tmp}/agent.sh" --blob-file "${tmp}/operator.blob" >"${tmp}/whole" 2>&1 ||
   fail "a join from a blob file failed: $(cat "${tmp}/whole")"
 [[ ! -e "${tmp}/operator.blob" ]] || fail "the blob file was left after a join"
+
+# --- the token as an argument (ADR-137) -----------------------------------
+token="mae_$(printf 'A%.0s' {1..43})"
+# This merge refuses what the real one refuses in these tests.
+for arch in amd64 arm64; do
+  pkg="machinarchy-agent_${version}_linux_${arch}"
+  printf '%s\n' '#!/usr/bin/env bash' 'new="$(cat)"; [[ "${new}" != *exec.run* ]] || exit 1' \
+    'if [[ "$2" == /dev/null ]]; then exit 0; fi; cat "$2"; echo "${new}"' >"${tmp}/pkg/${pkg}/machinarchy-agent"
+  tar -czf "${fixture}/${pkg}.tar.gz" -C "${tmp}/pkg" "${pkg}"
+done
+(cd "${fixture}" && sha256sum ./*.tar.gz | sed 's# \./# #' >checksums.txt)
+
+fresh_host() { rm -rf -- "${root}"; mkdir -p "${root}/etc" "${root}/lib" "${root}/exec"; }
+# piped ARGS... : the script of a server through a pipe, as the printed line runs it.
+piped() {
+  server "${fixture}/checksums.txt"
+  repoint "${tmp}/agent.sh" CONFIG_DIR "${root}/etc"
+  repoint "${tmp}/agent.sh" EXEC_CONFIG_DIR "${root}/exec"
+  repoint "${tmp}/agent.sh" EXEC_BIN "${root}/executor"
+  repoint "${tmp}/agent.sh" DEFAULT_STATE_FILE "${STUB_STATE}"
+  repoint "${tmp}/agent.sh" TTY "${STUB_TTY:-${tmp}/no-tty}"
+  : >"${STUB_LOG}"
+  PATH="${stubs}:${tools}" JOIN_WAIT_SECONDS=2 bash -s -- "$@" <"${tmp}/agent.sh" >"${tmp}/whole" 2>&1
+}
+said() { grep -q -- "$1" "${tmp}/whole" || fail "expected '$1' in: $(cat "${tmp}/whole")"; }
+no_secret() { grep -q -e 'mae_A' -e 'mae_x' "${tmp}/whole" "${STUB_LOG}" && fail "the token was printed or passed on: $1"; return 0; }
+untouched() { [[ ! -s "${STUB_LOG}" ]] || fail "$1: something ran: $(cat "${STUB_LOG}")"; no_secret "$1"; }
+
+fresh_host
+piped "${token}" || fail "a join with a token failed: $(cat "${tmp}/whole")"
+said '^Joined'; no_secret join
+grep -q '^MACHINARCHY_AGENT_SERVER_URL=https://ops.example.com:9443$' "${root}/etc/agent.env" || fail "server URL not set"
+grep -q '^MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=AbC+/=,dEf=$' "${root}/etc/agent.env" || fail "keys not set"
+[[ ! -e "${root}/etc/enrollment.token" ]] || fail "a token was left after a join with a token"
+
+# Joined, no token: an update; with --allow only the lines change.
+printf 'x\n' >"${root}/executor"
+piped || fail "an update failed: $(cat "${tmp}/whole")"
+grep -q '^install-systemd $' "${STUB_LOG}" || fail "no update: $(cat "${STUB_LOG}")"
+piped --allow 'config.apply file /etc/motd' --allow executor.probe || fail "lines alone failed: $(cat "${tmp}/whole")"
+grep -q -e '^install-systemd' -e '^systemctl restart' "${STUB_LOG}" && fail "lines alone changed more than the list"
+[[ "$(cat "${STUB_ALLOW}")" == $'# list\nconfig.apply file /etc/motd\nexecutor.probe' ]] || fail "lines: $(cat "${STUB_ALLOW}")"
+said '^  executor.probe$'
+piped --allow exec.run && fail "a refused line was accepted"
+grep -q '^install-systemd' "${STUB_LOG}" && fail "installed after a refused line"
+
+fresh_host
+piped "${token}" --allow system.facts || fail "a join with lines failed: $(cat "${tmp}/whole")"
+grep -q '^  system.facts$' "${tmp}/whole" || fail "the lines were not added by the join"
+fresh_host
+piped "${token}" --allow system.facts --allow exec.run && fail "a join with a refused line"
+said 'nothing was installed'
+grep -q -e '^install-systemd' -e '^systemctl' "${STUB_LOG}" && fail "installed with a refused line"
+
+# Any other argument is refused without printing it.
+for bad in "${token}x" "${token%A}" "--token=${token}" "mae_x y"; do
+  fresh_host; piped "${bad}" && fail "accepted: ${bad}"; said 'unknown argument'; untouched "bad argument"
+done
+piped "${token}" "${token}" && fail "two tokens accepted"; untouched "two tokens"
+piped --blob-file "${token}" && fail "a token as a blob file"; no_secret "blob file"
+piped "${token}" --blob-file "${tmp}/good.blob" && fail "a token and a blob"; said 'not both'; untouched "token and blob"
+piped "${token}" --uninstall && fail "a token with --uninstall"; untouched "token and uninstall"
+piped --allow && fail "--allow without a line"
+for empty in '' '# a note'; do piped --allow "${empty}" && fail "--allow without a task: '${empty}'"; untouched "empty line"; done
+piped --allow $'system.facts\nexecutor.probe' && fail "two lines in one --allow"; untouched "two lines"
+
+# The server's values are checked as the blob's are; without them there is no token join.
+STUB_AGENT_URL='https://x/$(id)' piped "${token}" && fail "a bad address"; untouched "bad address"
+STUB_KEYS=$'AAAA\nMACHINARCHY_AGENT_SERVER_URL=https://evil' piped "${token}" && fail "a bad key"; untouched "bad key"
+STUB_AGENT_URL='@SERVER_AGENT_URL@' piped "${token}" && fail "no address"; untouched "no address"
+expect_fail "not from a Machinarchy server" run --version "${version}" "${token}"
+run --version "${version}" "${token}" 2>&1 | grep -q mae_ && fail "the token was printed by the GitHub script"
+
+# No token on a new host: asked on the terminal, or an error that says what to run.
+fresh_host
+piped && fail "a new host without a token and without a terminal"
+said 'sudo bash -s -- TOKEN'; untouched "no terminal"
+printf '  %s \n' "${token}" >"${tmp}/tty"
+STUB_TTY="${tmp}/tty" piped || fail "a typed token failed: $(cat "${tmp}/whole")"
+said '^Joined'; no_secret "typed token"
+fresh_host
+printf '%s\n' "${token}x" >"${tmp}/tty"
+STUB_TTY="${tmp}/tty" piped && fail "a bad typed token was accepted"
+said 'not a token'; untouched "bad typed token"
+STUB_TTY="${tmp}/tty" piped --allow system.facts && fail "lines on a new host skip the question"
+said 'not a token'
 
 # install-systemd.sh: installing what is there already keeps the rollback copies.
 unit="${tmp}/unit"; mkdir -p "${unit}/stubs"

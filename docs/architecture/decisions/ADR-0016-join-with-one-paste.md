@@ -3,6 +3,11 @@
 - Status: Accepted 2026-12-30 (owner; builds on Machinarchy ADR-135, accepted
   2026-12-27).
 - Date: 2026-12-30
+- Amended: 2026-12-30 by Machinarchy ADR-137 (accepted 2026-12-30): the script
+  of a server takes the one-time token and the lines as arguments, or asks for
+  the token on the terminal. Every account on the host can read an argument
+  while the script runs, and it can stay in the `sudo` log and the shell
+  history; a token that was not used stays valid until it expires or is revoked.
 - Amends: [ADR-0007](ADR-0007-root-executor-service.md) (§5: the installer may
   add lines to the allow list)
 
@@ -28,7 +33,8 @@ and the installer's lines (§2) are built since 2026-12-30.
    - The client certificate of the agent does not change.
 2. **The installer may add lines to the allow list of the root executor
    service** (ADR-135 §5, Machinarchy ADR-133 §4).
-   - The lines come on standard input of the run that a person starts as root.
+   - The lines come on standard input of the run that a person starts as root,
+     or as `--allow` arguments of it (amended, below).
      No task, the resident agent or the root service writes the list.
    - Each line is checked with the rules of the protocol module.
    - They go only into the block marked `# machinarchy: begin` and

@@ -8,12 +8,19 @@
 #
 # The install blob (printed by `machinarchy hosts add --agent`) holds a one-time
 # token. It is read from a file or standard input, never from the command line.
-# The archive is verified against the release checksums before anything runs.
+# The script of a server also takes the token alone, as an argument or typed on
+# the terminal (ADR-0016, Machinarchy ADR-137). The archive is verified against
+# the release checksums before anything runs.
 #
 # Two sources, one script. As a release asset it downloads from GitHub. A
 # Machinarchy server that hands it out fills in @SERVER_BASE@ and @SERVER_SUMS@
 # (its own address and the lines of its checksums.txt); then the archive comes
-# from that server, and one paste does everything:
+# from that server. It also fills in @SERVER_AGENT_URL@ and @SERVER_KEYS@ (its
+# address for agents and its public keys), and one line does everything:
+#
+#   curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- TOKEN
+#
+# or, with the blob:
 #
 #   sudo bash agent.sh <<'END'
 #   BLOB
@@ -29,6 +36,10 @@ readonly DEFAULT_VERSION="@RELEASE_TAG@" # stamped by the release workflow
 # Filled in by a server that hands out this script; unfilled from GitHub.
 readonly SERVER_BASE="@SERVER_BASE@"
 readonly SERVER_SUMS="@SERVER_SUMS@"
+readonly SERVER_AGENT_URL="@SERVER_AGENT_URL@"
+readonly SERVER_KEYS="@SERVER_KEYS@"
+readonly TOKEN_PATTERN='^mae_[A-Za-z0-9_-]{43}$'
+readonly TTY="/dev/tty"
 readonly AGENT_GROUP="machagent"
 readonly CONFIG_DIR="/etc/machinarchy-agent"
 readonly SERVICE_NAME="machinarchy-agent"
@@ -83,6 +94,7 @@ from_server() { [[ "${SERVER_BASE}" != @*@ ]]; }
 usage() {
   cat <<'USAGE'
 Usage:
+  curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- [TOKEN] [--allow LINE]...
   sudo bash install.sh --version TAG [--blob-file FILE | --blob-stdin] [--start]
                        [--privileged [--host-id ID] [--controller-key KEY[,KEY]]]
   sudo bash install.sh --version TAG --uninstall [--purge [--yes]]
@@ -98,6 +110,12 @@ Usage:
             joined and then deletes the token and the blob file. It always joins
             with a new key; when that fails, the previous identity and settings
             are put back.
+TOKEN       Only in a script handed out by a Machinarchy server, which knows its
+            address and keys: join with this one-time token. Without one, a new
+            host asks for it on the terminal and a joined host is updated.
+--allow     A line for the root executor's allow list; repeat for more. Implies
+            --privileged. On a joined host that has the root executor, lines
+            without a token change only the list.
 --start     Without a blob, enable and start the service after installing.
 --privileged
             Also install the root executor service, with an empty allow list.
@@ -116,7 +134,8 @@ parse_blob() {
   if [[ "${source}" == "-" ]]; then
     raw="$(head -c $((MAX_BLOB_BYTES + 1)))" || true
   else
-    [[ -f "${source}" ]] || die "blob file not found: ${source}"
+    [[ -f "${source}" ]] ||
+      die "blob file not found$([[ "${source}" == *mae_* ]] && echo " (not shown: it may be a token)" || echo ": ${source}")"
     raw="$(head -c $((MAX_BLOB_BYTES + 1)) -- "${source}")" || true
   fi
   ((${#raw} <= MAX_BLOB_BYTES)) || die "the blob is larger than ${MAX_BLOB_BYTES} bytes"
@@ -152,6 +171,30 @@ parse_blob() {
   done <<<"${decoded}"
   [[ -n "${seen_url}" && -n "${seen_key}" && -n "${seen_token}" ]] || die "the blob must set the server URL, controller key and enrolment token"
   printf '%s' "${out}"
+}
+
+# token_settings TOKEN : the settings of a join with the token alone, checked as
+# those of a blob are.
+token_settings() {
+  local value
+  for value in "${SERVER_AGENT_URL}" "${SERVER_KEYS}"; do
+    [[ "${value}" != @*@ && "${value}" != *$'\n'* ]] || die "this script has no address and key for a token; use a blob"
+  done
+  printf 'MACHINARCHY_AGENT_%s\n' "SERVER_URL=${SERVER_AGENT_URL}" \
+    "CONTROLLER_PUBLIC_KEY=${SERVER_KEYS}" "ENROLLMENT_TOKEN=$1" | base64 | parse_blob -
+}
+
+# ask_token : read the token from the terminal without showing it, never from
+# standard input, which may be the script itself.
+ask_token() {
+  local typed=""
+  { : <"${TTY}"; } 2>/dev/null ||
+    die "this host has not joined and there is no terminal to ask for a token; run: curl ... | sudo bash -s -- TOKEN"
+  printf 'Token for this host (not shown): ' >&2
+  IFS=$' \t\r' read -r -s typed <"${TTY}" || true
+  echo >&2
+  [[ "${typed}" =~ ${TOKEN_PATTERN} ]] || die "that is not a token (mae_ and 43 characters)"
+  printf '%s' "${typed}"
 }
 
 # split_input TEXT : set input_blob to the leading lines that are base64 and
@@ -489,8 +532,9 @@ fetch_server() {
 
 main() {
   local version="${DEFAULT_VERSION}" blob_source="" action=install start=0 purge=0 yes=0 dir
-  local privileged=0 host_id="" controller_key=""
+  local privileged=0 host_id="" controller_key="" token="" allow="" position=0
   while (($#)); do
+    position=$((position + 1))
     case "$1" in
       --version) [[ $# -ge 2 ]] || die "--version needs a value"; version="$2"; shift 2 ;;
       --blob-file) [[ $# -ge 2 ]] || die "--blob-file needs a path"; blob_source="$2"; shift 2 ;;
@@ -503,8 +547,15 @@ main() {
       --privileged) privileged=1; shift ;;
       --host-id) [[ $# -ge 2 ]] || die "--host-id needs a value"; host_id="$2"; shift 2 ;;
       --controller-key) [[ $# -ge 2 ]] || die "--controller-key needs a value"; controller_key="$2"; shift 2 ;;
+      --allow)
+        [[ $# -ge 2 ]] || die "--allow needs a line"
+        [[ -n "$2" && "$2" != \#* && "$2" != *$'\n'* ]] || die "--allow takes one line of the allow list"
+        allow+="$2"$'\n'; shift 2 ;;
       -h|--help) usage; exit 0 ;;
-      *) usage >&2; die "unknown argument: $1 (the blob is never passed as an argument)" ;;
+      *)
+        # Never printed: it may be a token, or a blob that holds one.
+        if [[ -z "${token}" && "$1" =~ ${TOKEN_PATTERN} ]]; then token="$1"; shift
+        else usage >&2; die "unknown argument ${position} (not shown: it may be a token; a blob is never passed as an argument)"; fi ;;
     esac
   done
 
@@ -515,10 +566,16 @@ main() {
   if from_server && [[ "${action}" == install ]]; then
     [[ -z "${SCRIPT_FILE}" || ! -f "$0" ]] || remove_self="$0"
     trap on_exit EXIT
-    if [[ -z "${blob_source}" && -n "${SCRIPT_FILE}" && ! -t 0 ]]; then blob_source="-"; fi
+    # With a token there is nothing to read, and an open pipe would never end.
+    if [[ -z "${blob_source}${token}" && -n "${SCRIPT_FILE}" && ! -t 0 ]]; then blob_source="-"; fi
   fi
   check_tools /etc/os-release
   if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
+  if [[ "${action}" != install && -n "${token}${allow}" ]]; then die "a token and --allow are only used when installing"; fi
+  if [[ -n "${token}" ]]; then
+    from_server || die "this script is not from a Machinarchy server, so it takes no token; use a blob"
+    [[ -z "${blob_source}" ]] || die "give a token or a blob, not both"
+  fi
 
   if [[ -n "${host_id}${controller_key}" ]] && { ((!privileged)) || [[ "${action}" != install ]]; }; then
     die "--host-id and --controller-key are only used with --privileged when installing"
@@ -540,6 +597,26 @@ main() {
   elif [[ -n "${blob_source}" ]]; then
     settings="$(parse_blob "${blob_source}")"
     name="$(blob_name "$(cat -- "${blob_source}")")"
+  elif [[ -n "${token}" ]]; then
+    settings="$(token_settings "${token}")"
+  fi
+  lines+="${allow}"
+
+  local state="" line
+  if [[ -f "${CONFIG_DIR}/agent.env" ]]; then
+    state="$(sed -n 's/^MACHINARCHY_AGENT_STATE_FILE=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
+  fi
+  state="${state:-${DEFAULT_STATE_FILE}}"
+  # Asked before the download, while the person is still there.
+  if from_server && [[ "${action}" == install && -z "${settings}" ]] && ! joined "${state}"; then
+    token="$(ask_token)"
+    settings="$(token_settings "${token}")"
+  fi
+  # Lines alone for a host that has the root service leave the rest as it is.
+  local lines_only=0
+  if [[ "${action}" == install && -n "${lines}" && -z "${settings}${host_id}${controller_key}" ]] &&
+    ((!privileged && !start)) && [[ -f "${EXEC_BIN}" && -f "${EXEC_CONFIG_DIR}/allow" ]]; then
+    lines_only=1
   fi
   # Lines are for the root service, and a paste from a server brings it along.
   if [[ -n "${lines}" ]] || { from_server && [[ -n "${settings}" ]]; }; then privileged=1; fi
@@ -551,7 +628,7 @@ main() {
   case "${action}" in
     install)
       if [[ -n "${settings}" ]]; then step_total=5
-      elif [[ -n "${lines}" ]]; then step_total=3
+      elif [[ -n "${lines}" ]] && ((!lines_only)); then step_total=3
       else step_total=2; fi ;;
     *) step_total=2 ;;
   esac
@@ -580,13 +657,14 @@ main() {
       || die "a line for the root service is refused (or this release cannot add lines); nothing was installed"
   fi
 
-  local state="" line
-  if [[ -f "${CONFIG_DIR}/agent.env" ]]; then
-    state="$(sed -n 's/^MACHINARCHY_AGENT_STATE_FILE=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
-  fi
-  state="${state:-${DEFAULT_STATE_FILE}}"
   if [[ -n "${lines}" && -z "${settings}" ]] && ! joined "${state}"; then
     die "this host has not joined; the lines need a blob before them"
+  fi
+  if ((lines_only)); then
+    step "Adding the lines to the allow list"
+    add_lines "${dir}/machinarchy-agent" "${EXEC_CONFIG_DIR}" "${lines}"
+    show_allowed "${EXEC_CONFIG_DIR}/allow"
+    return 0
   fi
 
   if [[ -z "${settings}" ]]; then
