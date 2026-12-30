@@ -51,6 +51,7 @@ for arch in amd64 arm64; do
   install -m 0755 "${repo_root}/scripts/rollback-systemd.sh" "${stage_dir}/rollback-systemd.sh"
   install -m 0644 "${repo_root}/docs/deployment/systemd.md" "${stage_dir}/INSTALL.md"
   install -m 0644 "${repo_root}/LICENSE" "${stage_dir}/LICENSE"
+  install -m 0644 "${repo_root}/NOTICE" "${stage_dir}/NOTICE"
   {
     printf 'version=%s\n' "${version}"
     printf 'commit=%s\n' "${commit}"

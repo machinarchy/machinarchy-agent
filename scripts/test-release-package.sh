@@ -32,7 +32,8 @@ for arch in amd64 arm64; do
     "machinarchy-agent_v9.8.7_linux_${arch}/uninstall-systemd.sh" \
     "machinarchy-agent_v9.8.7_linux_${arch}/rollback-systemd.sh" \
     "machinarchy-agent_v9.8.7_linux_${arch}/BUILD-INFO.txt" \
-    "machinarchy-agent_v9.8.7_linux_${arch}/LICENSE"; do
+    "machinarchy-agent_v9.8.7_linux_${arch}/LICENSE" \
+    "machinarchy-agent_v9.8.7_linux_${arch}/NOTICE"; do
     grep -Fxq "${required}" <<< "${listing}" || {
       echo "Archive is missing ${required}" >&2
       exit 1
