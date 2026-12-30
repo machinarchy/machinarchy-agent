@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Shellcheck warnings of the CI runner (6.3)
+
+- **Why:** the deployment check of PR 69 failed: the runner's shellcheck is older than the local 0.11.0.
+- **Changed:** `check_tools` is given the path it reads; the test's indirectly called stub also silences SC2317. No behaviour change.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped). The runner's shellcheck version was not run.
+
 ## 2026-12-30 — Review fixes for joining with one paste (6.3)
 
 - **Why:** review of the phase branch.

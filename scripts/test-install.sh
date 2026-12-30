@@ -213,7 +213,7 @@ grep -q 'its list is empty' <<<"$(show_allowed "${tmp}/exec/allow")" || fail "em
 
 # Missing tools are named at once, with this system's packages.
 printf 'ID="amzn"\n' >"${tmp}/os-release"
-# shellcheck disable=SC2329 # check_tools calls this command
+# shellcheck disable=SC2317,SC2329 # check_tools calls this command
 out="$( (command() { [[ "$2" != gzip && "$2" != tar && "$2" != useradd ]]; }; check_tools "${tmp}/os-release") 2>&1)" && fail "missing tools accepted"
 grep -q 'tar gzip useradd; first run: dnf install tar gzip shadow-utils' <<<"${out}" || fail "missing tools: ${out}"
 set -e

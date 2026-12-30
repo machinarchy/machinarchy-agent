@@ -194,10 +194,10 @@ package_of() {
   esac
 }
 
-# check_tools [OS_RELEASE] : name everything that is missing at once, with the
+# check_tools OS_RELEASE : name everything that is missing at once, with the
 # command that installs it on this system.
 check_tools() {
-  local release="${1:-/etc/os-release}" tool package family="" install="install" missing=() packages=""
+  local release="$1" tool package family="" install="install" missing=() packages=""
   for tool in curl tar gzip sha256sum base64 cmp grep sed getent groupadd useradd usermod systemctl; do
     command -v "${tool}" >/dev/null 2>&1 || missing+=("${tool}")
   done
@@ -517,7 +517,7 @@ main() {
     trap on_exit EXIT
     if [[ -z "${blob_source}" && -n "${SCRIPT_FILE}" && ! -t 0 ]]; then blob_source="-"; fi
   fi
-  check_tools
+  check_tools /etc/os-release
   if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
 
   if [[ -n "${host_id}${controller_key}" ]] && { ((!privileged)) || [[ "${action}" != install ]]; }; then
