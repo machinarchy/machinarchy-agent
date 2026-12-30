@@ -180,6 +180,8 @@ split_input $'QUJD\r\nREVG=\n\nexecutor.probe\nconfig.apply file /etc/motd\nQUJD
 [[ "${input_lines}" == $'executor.probe\nconfig.apply file /etc/motd\nQUJD\n' ]] || fail "line part: ${input_lines}"
 split_input 'config.apply package nginx'
 [[ -z "${input_blob}" && -n "${input_lines}" ]] || fail "lines alone"
+split_input $'QUJD\n# a note\n\n'
+[[ "${input_blob}" == "QUJD" && -z "${input_lines}" ]] || fail "a note alone counts as a line: ${input_lines}"
 [[ "$(blob_name "$(blob $'MACHINARCHY_AGENT_NAME=web-1\n')")" == web-1 ]] || fail "name"
 [[ -z "$(blob_name "$(blob $'MACHINARCHY_AGENT_NAME=$(id)\n')")" ]] || fail "an odd name was taken"
 
@@ -361,5 +363,111 @@ for cut in 4 8 20 60 200; do
   (cd "${tmp}/cwd" && head -c "$((size - cut))" "${tmp}/agent.sh" | PATH="${stubs}:${tools}" bash >/dev/null 2>&1) || true # a syntax error is fine
   [[ ! -s "${STUB_LOG}" ]] || fail "a script cut off by ${cut} bytes ran"
 done
+
+# A join from start to end, in a copy of the script that writes only below ${tmp}.
+# repoint FILE NAME VALUE : set one of its readonly paths.
+repoint() {
+  local script; script="$(cat "$1")"
+  [[ "${script}" == *"readonly $2="* ]] || fail "$1 has no $2"
+  # shellcheck disable=SC2001 # a whole line is replaced
+  sed "s|^readonly $2=.*|readonly $2=\"$3\"|" <<<"${script}" >"$1"
+}
+root="${tmp}/root"
+cp "${stubs}/curl" "${tmp}/curl.server"
+printf '#!/bin/sh\nexit 0\n' >"${stubs}/chown"
+# The agent: its first start joins, a restart renews the lease unless STUB_NO_RENEW.
+cat >"${stubs}/systemctl" <<'S'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "${STUB_LOG}"
+state="${STUB_STATE}"
+identity() { printf '{"identity":{"agent_id":"a","host_id":"host-9","lease_expires_at":"%s"}}\n' "$1" >"${state}"; }
+case "$1" in
+  start) [[ -f "${state}" ]] || identity 2030-01-01T00:00:00Z ;;
+  restart) [[ -n "${STUB_NO_RENEW:-}" ]] || identity 2030-01-02T00:00:00Z ;;
+  is-active|is-failed) exit 1 ;;
+esac
+S
+chmod +x "${stubs}/chown" "${stubs}/systemctl"
+# The root service's installer restarts the agent and leaves an allow list.
+for arch in amd64 arm64; do
+  pkg="machinarchy-agent_${version}_linux_${arch}"
+  cat >"${tmp}/pkg/${pkg}/install-systemd.sh" <<'S'
+#!/usr/bin/env bash
+echo "install-systemd $*" >> "${STUB_LOG}"
+[[ "${1:-}" != --privileged ]] || { [[ -f "${STUB_ALLOW}" ]] || echo '# list' >"${STUB_ALLOW}"; systemctl restart machinarchy-agent; }
+S
+  # Stands in for --merge-allow-list: the list with the lines behind it.
+  printf '#!/usr/bin/env bash\nif [[ "$2" == /dev/null ]]; then cat >/dev/null; else cat "$2" -; fi\n' >"${tmp}/pkg/${pkg}/machinarchy-agent"
+  tar -czf "${fixture}/${pkg}.tar.gz" -C "${tmp}/pkg" "${pkg}"
+done
+(cd "${fixture}" && sha256sum ./*.tar.gz | sed 's# \./# #' >checksums.txt)
+export STUB_STATE="${root}/lib/state.json" STUB_ALLOW="${root}/exec/allow"
+whole_join() { # whole_join : one paste on a new host; output in ${tmp}/whole
+  rm -rf -- "${root}"; mkdir -p "${root}/etc" "${root}/lib" "${root}/exec"
+  server "${fixture}/checksums.txt"
+  repoint "${tmp}/agent.sh" CONFIG_DIR "${root}/etc"
+  repoint "${tmp}/agent.sh" EXEC_CONFIG_DIR "${root}/exec"
+  repoint "${tmp}/agent.sh" EXEC_BIN "${root}/executor"
+  repoint "${tmp}/agent.sh" DEFAULT_STATE_FILE "${STUB_STATE}"
+  cp "${tmp}/curl.server" "${stubs}/curl"
+  : >"${STUB_LOG}"
+  JOIN_WAIT_SECONDS=2 served <<<"$(cat "${tmp}/good.blob")"$'\n'"system.facts" >"${tmp}/whole" 2>&1
+}
+whole_join || fail "a whole join failed: $(cat "${tmp}/whole")"
+grep -q '^Joined as web-1\.$' "${tmp}/whole" || fail "not joined: $(cat "${tmp}/whole")"
+grep -q '^install-systemd --privileged --host-id host-9 --controller-key AbC+/=,dEf=$' "${STUB_LOG}" ||
+  fail "root service arguments: $(grep install-systemd "${STUB_LOG}")"
+[[ "$(cat "${STUB_ALLOW}")" == $'# list\nsystem.facts' ]] || fail "lines not added"
+grep -q '^  system.facts$' "${tmp}/whole" || fail "the list was not shown"
+[[ ! -e "${root}/etc/enrollment.token" ]] || fail "a token was left after a join"
+grep -q 'tok_123-abc' "${tmp}/whole" "${STUB_LOG}" && fail "the token was printed or passed on"
+STUB_NO_RENEW=1 whole_join && fail "a join without a renewal reported success"
+grep -q 'has joined, but the server does not renew its lease' "${tmp}/whole" || fail "no lease reason: $(cat "${tmp}/whole")"
+grep -q '^  system.facts$' "${tmp}/whole" || fail "the added lines were not shown after a failed renewal"
+[[ ! -e "${root}/etc/enrollment.token" ]] || fail "a token was left after a failed renewal"
+# A blob file of the operator's is deleted after the join.
+rm -rf -- "${root}"; mkdir -p "${root}/etc" "${root}/lib" "${root}/exec"
+cp "${tmp}/good.blob" "${tmp}/operator.blob"
+server "${fixture}/checksums.txt"
+repoint "${tmp}/agent.sh" CONFIG_DIR "${root}/etc"
+repoint "${tmp}/agent.sh" EXEC_CONFIG_DIR "${root}/exec"
+repoint "${tmp}/agent.sh" EXEC_BIN "${root}/executor"
+repoint "${tmp}/agent.sh" DEFAULT_STATE_FILE "${STUB_STATE}"
+PATH="${stubs}:${tools}" bash "${tmp}/agent.sh" --blob-file "${tmp}/operator.blob" >"${tmp}/whole" 2>&1 ||
+  fail "a join from a blob file failed: $(cat "${tmp}/whole")"
+[[ ! -e "${tmp}/operator.blob" ]] || fail "the blob file was left after a join"
+
+# install-systemd.sh: installing what is there already keeps the rollback copies.
+unit="${tmp}/unit"; mkdir -p "${unit}/stubs"
+cp "${repo_root}/scripts/install-systemd.sh" "${unit}/install-systemd.sh"
+repoint "${unit}/install-systemd.sh" BIN_DEST "${unit}/bin/agent"
+repoint "${unit}/install-systemd.sh" UNIT_DEST "${unit}/system/agent.service"
+repoint "${unit}/install-systemd.sh" CONFIG_DIR "${unit}/etc"
+repoint "${unit}/install-systemd.sh" STATE_DIR "${unit}/lib"
+repoint "${unit}/install-systemd.sh" BACKUP_DIR "${unit}/backup"
+repoint "${unit}/install-systemd.sh" EXEC_BIN "${unit}/executor"
+# EUID cannot be set, so the copy does not ask for root.
+sed 's/"${EUID}" -ne 0/1 -ne 1/' "${unit}/install-systemd.sh" >"${unit}/run.sh"
+printf '#!/bin/sh\nexit 0\n' >"${unit}/stubs/systemctl"
+printf '#!/bin/sh\nif [ "$1" = passwd ]; then echo "machagent:x:1:1::/x:/bin/false"; else echo "machagent:x:1:"; fi\n' >"${unit}/stubs/getent"
+cat >"${unit}/stubs/install" <<'S'
+#!/usr/bin/env bash
+directory=0
+while [[ "$1" == -* ]]; do
+  case "$1" in -d) directory=1; shift ;; *) shift 2 ;; esac
+done
+if ((directory)); then mkdir -p "$@"; else cp "$1" "$2"; chmod +x "$2"; fi
+S
+chmod +x "${unit}/stubs"/*
+for t in dirname install mkdir; do [[ -e "${tools}/${t}" ]] || ln -s "$(command -v "${t}")" "${tools}/${t}"; done
+printf 'unit\n' >"${unit}/service"
+put() { # put VERSION : install a binary that holds VERSION
+  printf '%s\n' "$1" >"${unit}/binary"; chmod +x "${unit}/binary"
+  PATH="${unit}/stubs:${stubs}:${tools}" bash "${unit}/run.sh" --binary "${unit}/binary" --service "${unit}/service" \
+    >"${unit}/out" 2>&1 || fail "install-systemd: $(cat "${unit}/out")"
+}
+put one; put two; put two
+[[ "$(cat "${unit}/bin/agent")" == two ]] || fail "not installed"
+[[ "$(cat "${unit}/backup/machinarchy-agent.previous")" == one ]] || fail "a repeat install lost the rollback copy"
 
 echo "install.sh tests passed."

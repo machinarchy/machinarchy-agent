@@ -28,17 +28,19 @@ const (
 // Lines outside the block stay byte for byte, a line the list has already is
 // not added again, and without anything to add the list is returned as it is.
 // Empty lines and lines that start with "#" are ignored; any other line that
-// checkAllowLine refuses refuses them all.
+// checkAllowLine refuses refuses them all. The
+// error names a refused line by its number only: it may be a misplaced blob,
+// which holds the enrolment token.
 func MergeAllowList(list, pasted string) (string, error) {
 	block := parseAllowList(list)
 	have := slices.Concat(activeLines(block.before), activeLines(block.after), block.assignments, block.extra)
 	added := false
-	for _, line := range strings.Split(pasted, "\n") {
+	for i, line := range strings.Split(pasted, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		if err := checkAllowLine(line); err != nil {
-			return "", err
+			return "", fmt.Errorf("line %d of the lines for the allow list %w", i+1, err)
 		}
 		if !slices.Contains(have, line) {
 			have = append(have, line)
@@ -60,9 +62,9 @@ func MergeAllowList(list, pasted string) (string, error) {
 // would not read as written, a folder, and the tasks that give whoever holds
 // the controller's signing key all of root. Those are written by hand.
 func checkAllowLine(line string) error {
-	refuse := func(why string) error { return fmt.Errorf("the line %q %s", line, why) }
+	refuse := errors.New
 	if len(line) > maxAllowLineBytes {
-		return fmt.Errorf("a line of the allow list is at most %d bytes", maxAllowLineBytes)
+		return fmt.Errorf("is longer than %d bytes", maxAllowLineBytes)
 	}
 	unprintable := func(r rune) bool {
 		return !unicode.IsPrint(r) || r == 0x2800 || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)

@@ -65,3 +65,14 @@ func TestMergeAllowListRefuses(t *testing.T) {
 		}
 	}
 }
+
+// A blob pasted in the wrong place holds the enrolment token.
+func TestMergeAllowListDoesNotEchoALine(t *testing.T) {
+	const secret = "TUFDSElOQVJDSFlfQUdFTlRfRU5ST0xMTUVOVF9UT0tFTj14"
+	for _, line := range []string{secret, "config.apply file /" + secret + "/", " " + secret, secret + strings.Repeat("a", maxAllowLineBytes)} {
+		_, err := MergeAllowList("", "system.facts\n"+line)
+		if err == nil || strings.Contains(err.Error(), secret) || !strings.HasPrefix(err.Error(), "line 2 of ") {
+			t.Errorf("error = %v", err)
+		}
+	}
+}

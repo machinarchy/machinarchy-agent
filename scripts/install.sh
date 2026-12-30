@@ -170,6 +170,8 @@ split_input() {
     fi
   done <<<"$1"
   input_blob="${input_blob//[[:space:]]/}"
+  # Notes and empty lines alone ask for nothing.
+  grep -q -v -e '^#' -e '^$' <<<"${input_lines}" || input_lines=""
 }
 
 # blob_name BLOB : the host's name, when the blob of a checked input has one. It
@@ -644,7 +646,7 @@ main() {
   step "Waiting for the server to renew the lease"
   if ! confirm_lease "${state}" "${lease}" "${restarted}"; then
     ((!privileged)) || show_allowed "${EXEC_CONFIG_DIR}/allow" # the lines are added already
-    die "the host has joined, but the server does not renew its lease: $(why_not "${join_since}")"
+    die "the host has joined, but the server does not renew its lease: $(why_not "${restarted}")"
   fi
   if [[ -n "${name}" ]]; then echo "Joined as ${name}."; else echo "Joined. Host ID ${id}."; fi
   ((!privileged)) || show_allowed "${EXEC_CONFIG_DIR}/allow"

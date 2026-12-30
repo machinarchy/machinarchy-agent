@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Review fixes for joining with one paste (6.3)
+
+- **Why:** review of the phase branch.
+- **Changed:** a refused allow-list line is named by its number, not quoted (a misplaced blob holds the enrolment token); notes and empty lines alone no longer install the root service; a failed lease renewal reports the reason since the restart. New tests run a whole join and a failed renewal in a repointed copy of `install.sh`, and check that `install-systemd.sh` keeps the rollback copy on a repeat install.
+- **Files:** `internal/rootexec/{allowfile.go,allowfile_test.go}`, `scripts/{install.sh,test-install.sh}`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped); `scripts/test-install.sh` also in Ubuntu 24.04 and Debian 13 containers (amd64). Three deliberate breakages each fail the tests. Still not run: SELinux, arm64, a real controller, an independent security review.
+
 ## 2026-12-30 — Installer progress output and piped start (6.3)
 
 - **Why:** the owner asked for progress output, relayed by another session: a silent run looks stuck. Two faults showed up for a piped run.
