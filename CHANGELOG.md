@@ -16,6 +16,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
   blob file behind. `--start` is no longer needed with a blob. The host ID is
   found by itself, so `--privileged` needs no `--host-id`. Lines for the root
   executor's allow list can follow the blob on standard input (ADR-0016).
+- `install.sh` shows what it does: numbered steps, a download bar and a wait
+  counter on a terminal, and why a join is not done yet. A stalled GitHub
+  download now ends with an error instead of hanging. It can also be piped
+  into `bash`.
 - A Machinarchy server can hand out `install.sh` with its address and checksums
   filled in; one paste then installs from that server, root executor included.
 - Installing the release that is installed already keeps the earlier rollback

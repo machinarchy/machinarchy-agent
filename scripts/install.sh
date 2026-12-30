@@ -21,6 +21,9 @@
 #   END
 set -euo pipefail
 
+# Empty when the script comes through a pipe: then $0 is the shell, not a file
+# of ours, and standard input is the script itself.
+readonly SCRIPT_FILE="${BASH_SOURCE[0]:-}"
 readonly REPO="machinarchy/machinarchy-agent"
 readonly DEFAULT_VERSION="@RELEASE_TAG@" # stamped by the release workflow
 # Filled in by a server that hands out this script; unfilled from GitHub.
@@ -43,7 +46,37 @@ join_state="" join_dir="" join_was_active=0 join_since=""
 # A script from a server is deleted after it has installed.
 remove_self=""
 
-die() { echo "install.sh: $*" >&2; exit 1; }
+# Progress goes to stderr: the output of some functions is captured.
+step_n=0 step_total=0 wait_open=0
+info() { wait_end; echo "[INFO]  $*" >&2; }
+warn() { wait_end; echo "[WARN]  $*" >&2; }
+step() { step_n=$((step_n + 1)); info "[${step_n}/${step_total}] $*"; }
+die() { wait_end; echo "[ERROR] install.sh: $*" >&2; exit 1; }
+
+# wait_tick WHAT SECONDS : one line that counts on a terminal, a line every ten
+# seconds otherwise. wait_end closes the counting line.
+wait_tick() {
+  if [[ -t 2 ]]; then
+    printf '\r        waiting for %s, %ds of %ds' "$1" "$2" "${JOIN_WAIT_SECONDS}" >&2
+    wait_open=1
+  elif (($2 > 0 && $2 % 10 == 0)); then
+    echo "        waiting for $1, $2s of ${JOIN_WAIT_SECONDS}s" >&2
+  fi
+}
+wait_end() {
+  ((!wait_open)) || printf '\n' >&2
+  wait_open=0
+}
+
+# show_reason SINCE : say why the wait goes on, each time the reason changes.
+last_reason=""
+show_reason() {
+  local why
+  why="$(why_not "$1")"
+  [[ "${why}" != "see: journalctl"* && "${why}" != "${last_reason}" ]] || return 0
+  last_reason="${why}"
+  warn "not yet: ${why}"
+}
 
 from_server() { [[ "${SERVER_BASE}" != @*@ ]]; }
 
@@ -279,11 +312,15 @@ lease_of() { grep -o '"lease_expires_at":"[^"]*"' "$1" 2>/dev/null | head -n 1 |
 # renewal does. The restarted agent renews at once.
 confirm_lease() {
   local i
+  last_reason=""
   for ((i = 0; i < JOIN_WAIT_SECONDS; i++)); do
-    [[ "$(lease_of "$1")" == "$2" ]] || return 0
+    if [[ "$(lease_of "$1")" != "$2" ]]; then wait_end; return 0; fi
     if systemctl is-failed --quiet "${SERVICE_NAME}"; then break; fi
+    ((i % 3 != 2)) || show_reason "${3:-${join_since}}"
+    wait_tick "the server" "${i}"
     sleep 1
   done
+  wait_end
   return 1
 }
 
@@ -336,11 +373,14 @@ join_host() {
   systemctl reset-failed "${SERVICE_NAME}" 2>/dev/null || true
   systemctl start "${SERVICE_NAME}" || die "could not start ${SERVICE_NAME}"
   join_since="@$(date +%s)"
-  echo "Waiting until this host has joined ..."
+  last_reason=""
   for ((i = 0; i < JOIN_WAIT_SECONDS; i++)); do
     if joined "${state}" || systemctl is-failed --quiet "${SERVICE_NAME}"; then break; fi
+    ((i % 3 != 2)) || show_reason "${join_since}"
+    wait_tick "the server" "${i}"
     sleep 1
   done
+  wait_end
   joined "${state}" || die "the host has not joined: $(why_not "${join_since}")"
   join_state=""
   rm -f -- "${state}.before" "${dir}/agent.env.before" "${dir}/enrollment.token.before"
@@ -351,6 +391,7 @@ on_exit() {
   local status=$?
   set +e
   trap '' INT TERM HUP PIPE
+  wait_end
   if [[ -n "${join_state}" ]]; then
     local restored=0 fresh=0
     if [[ -f "${join_state}.before" ]] && ! joined "${join_state}"; then
@@ -368,7 +409,7 @@ on_exit() {
       systemctl reset-failed "${SERVICE_NAME}" 2>/dev/null
       systemctl start "${SERVICE_NAME}"
     fi
-    ((!restored)) || echo "install.sh: the previous identity and settings are back." >&2
+    ((!restored)) || warn "install.sh: the previous identity and settings are back."
   fi
   [[ -z "${work:-}" ]] || rm -rf -- "${work}"
   [[ -z "${remove_self}" ]] || rm -f -- "${remove_self}"
@@ -391,8 +432,11 @@ fetch_release() {
   fi
   base="https://github.com/${REPO}/releases/download/${version}"
 
+  local bar=(--silent --show-error)
   for name in "${asset}" checksums.txt; do
-    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+    if [[ "${name}" == "${asset}" && -t 2 ]]; then bar=(--progress-bar); else bar=(--silent --show-error); fi
+    curl --fail "${bar[@]}" --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+      --connect-timeout 20 --speed-limit 1 --speed-time 60 \
       --output "${work}/${name}" "${base}/${name}" || die "could not download ${name} for ${version}"
   done
 
@@ -403,9 +447,9 @@ fetch_release() {
   if command -v gh >/dev/null 2>&1; then
     gh attestation verify "${work}/${asset}" --repo "${REPO}" >/dev/null \
       || die "attestation verification failed for ${asset} (remove gh from PATH to skip this optional check)"
-    echo "Attestation verified." >&2
+    info "Attestation verified."
   else
-    echo "Note: gh is not installed; only the checksum was verified (it detects corruption, not a compromised release)." >&2
+    warn "gh is not installed; only the checksum was verified (it detects corruption, not a compromised release)."
   fi
 
   unpack "${version}" "${work}" "${arch}"
@@ -427,12 +471,15 @@ fetch_server() {
   [[ "${SERVER_BASE}" =~ ${SERVER_URL_PATTERN} ]] || die "this script has no valid server address"
   listing="$(grep -F -e "  ${asset}" <<<"${SERVER_SUMS}" || true)"
   [[ "$(wc -l <<<"${listing}")" -eq 1 && -n "${listing}" ]] || die "this server has no ${asset}"
+  local bar=(--silent --show-error)
+  [[ ! -t 2 ]] || bar=(--progress-bar)
   for try in 1 2 3 4 5; do
-    if curl --fail --silent --show-error --insecure --proto '=https,http' --connect-timeout 20 \
+    if curl --fail "${bar[@]}" --insecure --proto '=https,http' --connect-timeout 20 \
       --speed-limit 1 --speed-time 60 --continue-at - --output "${work}/${asset}" "${SERVER_BASE%/}/install/${asset}"; then
       break
     fi
     ((try < 5)) || die "could not download ${asset} from ${SERVER_BASE}"
+    warn "the download failed (try ${try} of 5); trying again"
     sleep 2
   done
   (cd "${work}" && sha256sum --check --status <<<"${listing}") || die "checksum mismatch for ${asset}; nothing was installed"
@@ -464,9 +511,9 @@ main() {
   [[ "$(uname -s)" == "Linux" ]] || die "Linux only"
   [[ "${version}" =~ ${VERSION_PATTERN} ]] || die "pass --version vX.Y.Z (this script has no release tag stamped in)"
   if from_server && [[ "${action}" == install ]]; then
-    [[ ! -f "$0" ]] || remove_self="$0"
+    [[ -z "${SCRIPT_FILE}" || ! -f "$0" ]] || remove_self="$0"
     trap on_exit EXIT
-    if [[ -z "${blob_source}" && ! -t 0 ]]; then blob_source="-"; fi
+    if [[ -z "${blob_source}" && -n "${SCRIPT_FILE}" && ! -t 0 ]]; then blob_source="-"; fi
   fi
   check_tools
   if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
@@ -498,6 +545,15 @@ main() {
   work="$(umask 077 && mktemp -d)"
   trap on_exit EXIT
   trap 'exit 130' INT TERM HUP
+  # Download first; the rest depends on the path taken.
+  case "${action}" in
+    install)
+      if [[ -n "${settings}" ]]; then step_total=5
+      elif [[ -n "${lines}" ]]; then step_total=3
+      else step_total=2; fi ;;
+    *) step_total=2 ;;
+  esac
+  step "Downloading machinarchy-agent ${version}"
   dir="$(fetch_release "${version}" "${work}")"
 
   case "${action}" in
@@ -505,11 +561,13 @@ main() {
       local args=()
       ((purge)) && args+=(--purge)
       ((yes)) && args+=(--yes)
+      step "Removing the agent"
       "${dir}/uninstall-systemd.sh" ${args[@]+"${args[@]}"}
       exit 0 ;;
     rollback)
       local rollback_args=()
       ((privileged)) && rollback_args+=(--privileged)
+      step "Restoring the previous release"
       "${dir}/rollback-systemd.sh" ${rollback_args[@]+"${rollback_args[@]}"}
       exit 0 ;;
   esac
@@ -537,7 +595,9 @@ main() {
         controller_key="$(sed -n 's/^MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
       fi
     fi
+    step "Installing the services"
     install_services "${dir}" "${privileged}" "${host_id}" "${controller_key}"
+    [[ -z "${lines}" ]] || step "Adding the lines to the allow list"
     [[ -z "${lines}" ]] || add_lines "${dir}/machinarchy-agent" "${EXEC_CONFIG_DIR}" "${lines}"
     if ((start)); then
       systemctl enable --now "${SERVICE_NAME}"
@@ -553,14 +613,17 @@ main() {
   fi
 
   # Join: the agent alone first, because the root service needs the host's ID.
+  step "Installing the agent"
   install_services "${dir}" 0 "" "" >/dev/null
   systemctl enable --quiet "${SERVICE_NAME}"
+  step "Joining $(sed -n 's/^MACHINARCHY_AGENT_SERVER_URL=//p' <<<"${settings}" | tail -n 1)"
   join_host "${settings}" "${CONFIG_DIR}" "${state}" "root:${AGENT_GROUP}" "${AGENT_GROUP}:${AGENT_GROUP}"
   rm -f -- "${CONFIG_DIR}/enrollment.token"
   # /dev/stdin and the like are no file of the operator's to delete.
   [[ "${blob_source}" == "-" || "${blob_source}" == /dev/* || "${blob_source}" == /proc/* ]] || rm -f -- "${blob_source}"
 
-  local id lease
+  local id lease restarted
+  restarted="@$(date +%s)"
   id="$(host_id_of "${state}")" || id=""
   lease="$(lease_of "${state}")"
   if ((privileged)); then
@@ -570,13 +633,16 @@ main() {
       done <<<"${settings}"
     fi
     # Restarts the agent, which so gets the root service's group.
+    step "Installing the root service"
     install_services "${dir}" 1 "${host_id:-${id}}" "${controller_key}" >/dev/null
     [[ -z "${lines}" ]] || add_lines "${dir}/machinarchy-agent" "${EXEC_CONFIG_DIR}" "${lines}"
   else
-    [[ ! -f "${EXEC_BIN}" ]] || echo "Note: the root service still has its old host and keys; run again with --privileged to change them."
+    step "Restarting the agent"
+    [[ ! -f "${EXEC_BIN}" ]] || warn "the root service still has its old host and keys; run again with --privileged to change them."
     systemctl restart "${SERVICE_NAME}"
   fi
-  if ! confirm_lease "${state}" "${lease}"; then
+  step "Waiting for the server to renew the lease"
+  if ! confirm_lease "${state}" "${lease}" "${restarted}"; then
     ((!privileged)) || show_allowed "${EXEC_CONFIG_DIR}/allow" # the lines are added already
     die "the host has joined, but the server does not renew its lease: $(why_not "${join_since}")"
   fi
@@ -596,6 +662,7 @@ install_services() {
   "$1/install-systemd.sh" ${args[@]+"${args[@]}"}
 }
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+# The last statement, so that a script that arrives cut off runs nothing.
+if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
   main "$@"
 fi

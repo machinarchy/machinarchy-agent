@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Installer progress output and piped start (6.3)
+
+- **Why:** the owner asked for progress output, relayed by another session: a silent run looks stuck. Two faults showed up for a piped run.
+- **Changed:** `[INFO]`/`[WARN]`/`[ERROR]` lines with step numbers on stderr, a download bar and wait counter on a terminal, the reason during the wait, retry notices, a stall limit for GitHub downloads. Piped, the script no longer fails on `BASH_SOURCE`, never deletes `$0` and never reads standard input.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed at low load (systemd unit verification skipped); at load average 13, `TestReplacedAndRemovedCatalogsGiveTheirPlaceBack` ran past its 10 s limit under `-race` (no Go change here). The 6.3 container scenarios again on Debian 13, Ubuntu 24.04, AlmaLinux 9, and one failed join on a terminal. Piped start and cut-off script tested with stubs only.
+
 ## 2026-12-30 — One paste installs, joins and prepares (6.3)
 
 - **Why:** ADR-135 §3–§5 of the controller and ADR-0016.

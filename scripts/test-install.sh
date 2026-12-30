@@ -158,6 +158,22 @@ grep -q 'token must be 32-256' <<<"${out}" || fail "a configuration error is not
 out="$( journalctl() { echo '"error":"something new","retry_in":"1s"}'; }; why_not @0 )"
 [[ "${out}" == "something new" ]] || fail "more than the message: ${out}"
 
+# While it waits it says why, once, without a counter line when there is no
+# terminal, and never the token.
+rm -rf -- "${tmp}/join"; mkdir -p "${tmp}/join/etc" "${tmp}/join/lib"
+(
+  systemctl() { case "$1" in is-active|is-failed) return 1 ;; esac; }
+  journalctl() { echo '"error":"dial tcp: connect: connection refused","retry_in":"1s"}'; }
+  sleep() { :; }
+  JOIN_WAIT_SECONDS=12
+  trap on_exit EXIT
+  join_host "${settings}" "${tmp}/join/etc" "${tmp}/join/lib/state.json" "${me}" "${me}"
+) >"${tmp}/join/out" 2>&1 && fail "an unanswered join reported success"
+[[ "$(grep -c '^\[WARN\]  not yet: no answer' "${tmp}/join/out")" == 1 ]] || fail "live reason: $(cat "${tmp}/join/out")"
+grep -q 'waiting for the server, 10s of 12s' "${tmp}/join/out" || fail "no wait line"
+grep -q $'\r' "${tmp}/join/out" && fail "a counter line without a terminal"
+grep -q 'tok_123-abc' "${tmp}/join/out" && fail "the token was printed"
+
 # Input: the blob, then the lines.
 split_input $'QUJD\r\nREVG=\n\nexecutor.probe\nconfig.apply file /etc/motd\nQUJD'
 [[ "${input_blob}" == "QUJDREVG=" ]] || fail "blob part: ${input_blob}"
@@ -324,5 +340,26 @@ server "${fixture}/checksums.txt"
 : >"${STUB_LOG}"
 FIXTURE="${tmp}/release-bad" expect_fail "checksum mismatch" served </dev/null
 grep -q '^install-systemd' "${STUB_LOG}" && fail "installer ran after a failed checksum from a server"
+
+# Progress is on stderr: what fetch_release prints is the directory alone.
+server "${fixture}/checksums.txt"
+: >"${STUB_LOG}"
+out="$(served </dev/null 2>"${tmp}/progress")" || fail "update from a server failed"
+grep -q "^\[INFO\]  \[1/2\] Downloading machinarchy-agent ${version}$" "${tmp}/progress" || fail "step lines: $(cat "${tmp}/progress")"
+grep -q '^\[INFO\]  \[2/2\]' "${tmp}/progress" || fail "the last step is missing"
+grep -q -- '--progress-bar' "${STUB_LOG}" && fail "a progress bar without a terminal"
+
+# Piped: the script is standard input, and no file called bash is its own.
+server "${fixture}/checksums.txt"
+mkdir -p "${tmp}/cwd"; : >"${tmp}/cwd/bash"
+(cd "${tmp}/cwd" && PATH="${stubs}:${tools}" bash <"${tmp}/agent.sh" >/dev/null 2>&1) || fail "a piped start failed"
+[[ -e "${tmp}/cwd/bash" ]] || fail "a piped run deleted the file called bash"
+# Cut off anywhere near the end, it runs nothing.
+: >"${STUB_LOG}"
+size="$(wc -c <"${tmp}/agent.sh")"
+for cut in 4 8 20 60 200; do
+  (cd "${tmp}/cwd" && head -c "$((size - cut))" "${tmp}/agent.sh" | PATH="${stubs}:${tools}" bash >/dev/null 2>&1) || true # a syntax error is fine
+  [[ ! -s "${STUB_LOG}" ]] || fail "a script cut off by ${cut} bytes ran"
+done
 
 echo "install.sh tests passed."
