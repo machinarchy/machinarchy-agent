@@ -45,10 +45,32 @@ Behaviour the agent relies on:
   is not signed: it only words that message and changes nothing else. A
   controller that does not send it, and an agent that does not read it, behave
   as before.
-- The agent verifies the controller's TLS certificate (system roots, plus
-  `MACHINARCHY_AGENT_SERVER_CA_FILE`). There is no option to skip it.
+- The agent verifies the controller's TLS certificate (see
+  [Server certificate](#server-certificate)). There is no option to skip it.
 - Over TLS the agent offers a client certificate for its identity key (see
   [Client certificate](#client-certificate)).
+
+## Server certificate
+
+Defined by ADR-135 in the machinarchy repository, on the agent side by
+[ADR-0016](architecture/decisions/ADR-0016-join-with-one-paste.md). A
+controller can make the certificate of the agent port itself and sign it with
+its Ed25519 signing key, which every agent has pinned. No authority and no CA
+file are needed for it.
+
+- The agent offers `machinarchy-pinned` beside `h2` in ALPN. It is never chosen
+  as the protocol: it tells the server that this agent accepts such a
+  certificate. A server that does not know the name ignores it.
+- A certificate with the DNS name `machinarchy-agent-gateway` must be signed by
+  one of the pinned controller keys and be valid at the agent's time. Its host
+  name is not compared. Neither a public authority nor a configured CA file can
+  vouch for it, and a failure is final.
+- Any other certificate is checked in the usual way, for the server URL's host
+  name, against the system roots plus `MACHINARCHY_AGENT_SERVER_CA_FILE`: an
+  older controller, or a proxy that ends TLS.
+
+A signature on a certificate cannot be taken for one on a message: a message is
+signed over a text that starts `machinarchy-agent/v1`, a certificate over DER.
 
 ## Client certificate
 

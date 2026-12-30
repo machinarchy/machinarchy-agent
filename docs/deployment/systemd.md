@@ -111,6 +111,12 @@ Edit the production environment file:
 sudoedit /etc/machinarchy-agent/agent.env
 ```
 
+A controller that signs the certificate of its agent port with its signing key
+needs no CA file: the pinned controller key is enough
+([protocol](../protocol.md#server-certificate)). Set
+`MACHINARCHY_AGENT_SERVER_CA_FILE` only for a certificate from a private
+authority.
+
 At minimum, configure the controller's https server URL, the
 controller's public key, and the one-time enrollment token. See
 [configuration.md](../configuration.md) for every setting. For example:

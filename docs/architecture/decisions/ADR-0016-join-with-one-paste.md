@@ -11,7 +11,8 @@
 Machinarchy ADR-135 lets a machine join with one paste, without certificate
 files and without a second run for the root executor service. It decides the
 whole flow and gives the reasons. Two points change what this repository trusts
-or does as root. Nothing is built yet.
+or does as root. When accepted, nothing was built; the certificate check (§1)
+is built since 2026-12-30.
 
 ## Decision
 

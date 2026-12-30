@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Accept a certificate signed by a pinned controller key (6.2)
+
+- **Why:** ADR-135 §1 of the controller and ADR-0016: no certificate files and no CA file.
+- **Changed:** a certificate named `machinarchy-agent-gateway` is judged by the pinned keys alone; others are checked as before; `machinarchy-pinned` is offered in ALPN. The two names are constants in `protocol/agentv1`; no message changed, no fixture or `ProtocolVersion` change.
+- **Files:** `internal/transport/{transport.go,servercert.go,servercert_test.go,servercert_gateway_test.go}`, `internal/app/{app.go,app_test.go}`, `internal/fakecontroller/tls.go`, `protocol/agentv1/messages.go`, `docs/{protocol,configuration,security,runbook}.md`, `docs/deployment/systemd.md`, ADR-0016, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** tests written first (failed to build); `make check` passed (systemd unit verification skipped); `make vuln` found nothing; tests fail with the check taken out; a throwaway copy of the controller's `origin/main` with `servercert.go` of `.plan/162.1.patch` served its certificate over gRPC, and the agent accepted it with the pinned key and refused it with another. Security review by a subagent with fresh context: no vulnerability; its two test gaps (host name on the authority path, ALPN offer) were closed. Not run against a running 0.60.0 server.
+
 ## 2026-12-30 — ADR-0016 accepted
 
 - **Why:** the owner accepted it.

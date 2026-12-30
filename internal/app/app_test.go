@@ -478,6 +478,23 @@ func TestAgentVerifiesControllerCertificate(t *testing.T) {
 	e.waitServing(t)
 }
 
+// A controller that signs the certificate of the agent port itself needs no CA
+// file: the pinned key vouches for it.
+func TestAgentAcceptsCertificateOfPinnedKey(t *testing.T) {
+	serverTLS, err := fakecontroller.NewPinnedTLS(controllerKey(1), agentv1.GatewayCertificateName, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller, err := fakecontroller.Start(context.Background(), controllerKey(1), enrollmentToken, fakecontroller.WithTLS(serverTLS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(controller.Close)
+	e := &env{t: t, controller: controller, stateFile: filepath.Join(t.TempDir(), "state", "state.json")}
+	e.start(e.config(func(c *config.Config) { c.Environment = config.Production }))
+	e.waitServing(t)
+}
+
 // Under a controller that requires the client certificate, the agent enrols,
 // runs a command, returns its result and renews after a restart: all four
 // methods present the identity key, also when the controller restarts.

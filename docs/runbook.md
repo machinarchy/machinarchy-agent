@@ -31,6 +31,8 @@ systemd older than 254 keeps 5 seconds and logs `Unknown key` for
 | Log | Meaning | Action |
 |---|---|---|
 | `registration failed; retrying` / `lease renewal failed; retrying` with `x509` | The controller's certificate is not trusted. There is no way to skip verification. | Install the controller's CA and set `MACHINARCHY_AGENT_SERVER_CA_FILE`, or fix the certificate. |
+| the same with `this is another server` | No pinned controller key signed the certificate of the agent port: the URL leads to another installation, or the controller's signing key changed. | Check `MACHINARCHY_AGENT_SERVER_URL`. After a key change, pin the new controller key. |
+| the same with `not valid at this time: check this host's clock` | The controller's own certificate, valid for a few days, is over or not valid yet for this host. | Check `timedatectl` and time synchronisation. If the clock is right, check the controller's clock. |
 | the same with `connection refused`, `Unavailable` or a timeout | The server URL is wrong or the controller's agent gateway is unreachable. | Check `MACHINARCHY_AGENT_SERVER_URL`, DNS, firewall and that the controller serves the agent gateway. |
 | `lease renewal failed; retrying` with `this host's clock is … behind` (or `ahead of`) `the controller's` | The clock is more than 2 minutes off, so the controller refuses the agent. | Check `timedatectl`; switch time synchronisation on (`timedatectl set-ntp true`) or fix it. The agent goes on by itself. |
 | `lease renewal failed; retrying` with only `not authorized` | An older controller does not tell its time; a wrong clock is one cause. | Compare `date -u` with the controller's time, and see the row below. |

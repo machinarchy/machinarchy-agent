@@ -126,7 +126,7 @@ func (a *Agent) Run(ctx context.Context) error {
 func (a *Agent) session(ctx context.Context) error {
 	a.key = a.store.PrivateKey()
 	client, err := transport.Dial(transport.Options{
-		ServerURL: a.cfg.Server.URL, CAFile: a.cfg.Server.CAFile, IdentityKey: a.key, AllowPlaintext: a.cfg.Environment == config.Development,
+		ServerURL: a.cfg.Server.URL, CAFile: a.cfg.Server.CAFile, IdentityKey: a.key, ControllerKeys: a.cfg.ControllerPublicKeys, AllowPlaintext: a.cfg.Environment == config.Development,
 		UserAgent: "machinarchy-agent/" + truncate(a.version, 32),
 		OnDisconnect: func() {
 			a.recorder.ControllerDisconnected()

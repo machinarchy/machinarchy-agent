@@ -7,6 +7,10 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- The agent accepts a certificate of the agent port that the controller signed
+  with its own signing key, so such a controller needs no certificate files and
+  the host no CA file. Other certificates are checked as before (ADR-0016).
+
 - The log has one line for each task, `operation finished`: the operation ID,
   the capability, how it ended and how long it ran. Input and output are never
   logged.
