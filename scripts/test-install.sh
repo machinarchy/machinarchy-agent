@@ -389,7 +389,8 @@ identity() { printf '{"identity":{"agent_id":"a","host_id":"host-9","lease_expir
 case "$1" in
   start) [[ -f "${state}" ]] || identity 2030-01-01T00:00:00Z ;;
   restart) [[ -n "${STUB_NO_RENEW:-}" ]] || identity 2030-01-02T00:00:00Z ;;
-  is-active|is-failed) exit 1 ;;
+  is-active) [[ "$*" == *machinarchy-executor.socket && -z "${STUB_SOCKET_DOWN:-}" ]] || exit 1 ;;
+  is-failed) exit 1 ;;
 esac
 S
 chmod +x "${stubs}/chown" "${stubs}/systemctl"
@@ -456,6 +457,10 @@ done
 fresh_host() { rm -rf -- "${root}"; mkdir -p "${root}/etc" "${root}/lib" "${root}/exec"; }
 # piped ARGS... : the script of a server through a pipe, as the printed line runs it.
 piped() {
+  prepared
+  PATH="${stubs}:${tools}" JOIN_WAIT_SECONDS=2 bash -s -- "$@" <"${tmp}/agent.sh" >"${tmp}/whole" 2>&1
+}
+prepared() { # the script of a server, filled in and pointed below ${root}
   server "${fixture}/checksums.txt"
   repoint "${tmp}/agent.sh" CONFIG_DIR "${root}/etc"
   repoint "${tmp}/agent.sh" EXEC_CONFIG_DIR "${root}/exec"
@@ -463,8 +468,9 @@ piped() {
   repoint "${tmp}/agent.sh" DEFAULT_STATE_FILE "${STUB_STATE}"
   repoint "${tmp}/agent.sh" TTY "${STUB_TTY:-${tmp}/no-tty}"
   : >"${STUB_LOG}"
-  PATH="${stubs}:${tools}" JOIN_WAIT_SECONDS=2 bash -s -- "$@" <"${tmp}/agent.sh" >"${tmp}/whole" 2>&1
 }
+# as_file ARGS... : the same script started from a file, as with an own certificate.
+as_file() { prepared; PATH="${stubs}:${tools}" JOIN_WAIT_SECONDS=2 bash "${tmp}/agent.sh" "$@" >"${tmp}/whole" 2>&1; }
 said() { grep -q -- "$1" "${tmp}/whole" || fail "expected '$1' in: $(cat "${tmp}/whole")"; }
 no_secret() { grep -q -e 'mae_A' -e 'mae_x' "${tmp}/whole" "${STUB_LOG}" && fail "the token was printed or passed on: $1"; return 0; }
 untouched() { [[ ! -s "${STUB_LOG}" ]] || fail "$1: something ran: $(cat "${STUB_LOG}")"; no_secret "$1"; }
@@ -527,6 +533,81 @@ STUB_TTY="${tmp}/tty" piped && fail "a bad typed token was accepted"
 said 'not a token'; untouched "bad typed token"
 STUB_TTY="${tmp}/tty" piped --allow system.facts && fail "lines on a new host skip the question"
 said 'not a token'
+
+# The list stays as it is after a refused line, and only a joined host with the
+# root service takes the short way.
+fresh_host
+piped "${token}" || fail "join: $(cat "${tmp}/whole")"
+piped --allow system.facts || fail "lines without the root service: $(cat "${tmp}/whole")"
+grep -q '^install-systemd --privileged' "${STUB_LOG}" || fail "lines without the root service did not install it"
+printf 'x\n' >"${root}/executor"
+cp "${STUB_ALLOW}" "${tmp}/list.before"
+piped --allow executor.probe --allow exec.run && fail "a refused line was accepted"
+cmp -s "${tmp}/list.before" "${STUB_ALLOW}" || fail "a refused line changed the list"
+for flag in --start --privileged; do
+  piped --allow executor.probe "${flag}" || fail "${flag} with lines: $(cat "${tmp}/whole")"
+  grep -q '^install-systemd' "${STUB_LOG}" || fail "${flag} with lines installed nothing"
+done
+piped --allow executor.probe || fail "lines alone: $(cat "${tmp}/whole")"
+grep -q 'socket is not running' "${tmp}/whole" && fail "a warning with a running socket"
+STUB_SOCKET_DOWN=1 piped --allow executor.probe || fail "lines with a stopped socket: $(cat "${tmp}/whole")"
+said 'socket is not running.*--privileged'
+
+# A new host that is installed without a join is not asked for a token.
+fresh_host
+piped --start || fail "--start asks for a token: $(cat "${tmp}/whole")"
+fresh_host
+piped --privileged --host-id h1 --controller-key KEY= || fail "--host-id asks for a token: $(cat "${tmp}/whole")"
+grep -q '^install-systemd --privileged --host-id h1 --controller-key KEY=$' "${STUB_LOG}" || fail "not passed on"
+
+# With a token, standard input is not waited for, and what is on it is pointed out.
+fresh_host
+rm -f -- "${tmp}/open"; mkfifo "${tmp}/open"; exec 9<>"${tmp}/open"
+as_file "${token}" <&9 & pid=$!
+for ((i = 0; i < 200; i++)); do kill -0 "${pid}" 2>/dev/null || break; sleep 0.1; done
+if kill -0 "${pid}" 2>/dev/null; then echo >&9; exec 9>&-; kill "${pid}"; fail "a token and an open pipe: the script waits"; fi
+wait "${pid}" || fail "a token and an open pipe: $(cat "${tmp}/whole")"
+exec 9>&-
+said '^Joined'
+grep -q 'standard input' "${tmp}/whole" && fail "a warning for an idle pipe"
+fresh_host
+as_file "${token}" </dev/null || fail "from a file: $(cat "${tmp}/whole")"
+grep -q 'standard input' "${tmp}/whole" && fail "a warning for no input"
+fresh_host
+as_file "${token}" <<<"system.facts" || fail "from a file with lines: $(cat "${tmp}/whole")"
+said 'standard input is not read.*--allow'
+
+# A blob in the place of a path holds the token.
+piped --blob-file "$(cat "${tmp}/good.blob")" && fail "a blob as a path"
+said 'blob file not found'
+grep -q -F "$(head -c 40 "${tmp}/good.blob")" "${tmp}/whole" && fail "a blob was printed"
+
+# No child gets the token, as an argument or from the environment, even when
+# root's environment exports the names the script uses.
+spy="${tmp}/spy"; mkdir "${spy}"
+for f in "${tools}"/* "${stubs}"/*; do
+  name="$(basename "${f}")" real="${f}"
+  # The system's own tool: a wrapper on this machine's PATH may look the name up
+  # again, and would find the spy.
+  [[ "${f}" != "${tools}"/* ]] || real="$(PATH=/usr/bin:/bin command -v "${name}")" || real="${f}"
+  printf '#!/bin/sh\n{ echo "$0 $*"; /usr/bin/env; } >>"$SPY"\nexec "%s" "$@"\n' "${real}" >"${spy}/${name}"
+done
+chmod +x "${spy}"/*
+export SPY="${tmp}/spy.log"
+printf '%s\n' "${token}" >"${tmp}/tty"
+for how in argument typed blob; do
+  fresh_host; : >"${SPY}"; prepared
+  repoint "${tmp}/agent.sh" TTY "${tmp}/tty"
+  args=(); input=/dev/null
+  [[ "${how}" != argument ]] || args=("${token}")
+  [[ "${how}" != blob ]] || input="${tmp}/good.blob"
+  PATH="${spy}" JOIN_WAIT_SECONDS=2 token=x typed=x settings=x input=x input_blob=x input_lines=x blob=x raw=x decoded=x value=x line=x out=x \
+    "$(PATH=/usr/bin:/bin command -v bash)" "${tmp}/agent.sh" ${args[@]+"${args[@]}"} <"${input}" >"${tmp}/whole" 2>&1 ||
+    fail "spied ${how}: $(cat "${tmp}/whole")"
+  [[ -s "${SPY}" ]] || fail "nothing was spied on"
+  grep -q -e 'mae_A' -e 'tok_123-abc' "${SPY}" && fail "a child got the token (${how}): $(grep -m3 -e 'mae_A' -e 'tok_123-abc' "${SPY}")"
+done
+unset SPY
 
 # install-systemd.sh: installing what is there already keeps the rollback copies.
 unit="${tmp}/unit"; mkdir -p "${unit}/stubs"

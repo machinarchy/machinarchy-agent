@@ -73,7 +73,8 @@ sudo bash install.sh --blob-file agent.blob
   may follow the blob, one per line, or come alone for a host that has joined.
   They install the root executor ([section 9](#9-root-executor-service-privileged-tasks)).
   Lines alone (also as `--allow`) on a joined host that has the root executor
-  change only the list: nothing else is upgraded or restarted.
+  change only the list: nothing else is upgraded or restarted. If the root
+  executor's socket is not running, the script says so; `--privileged` repairs it.
 - Upgrade: run again with a newer `--version` and no blob. Roll back with
   `--rollback`; remove with `--uninstall [--purge [--yes]]` (add `--version` to pin a tag).
 - The checksum only detects corruption; the attestation is the publisher check.
@@ -107,7 +108,9 @@ checks its checksum and runs `sudo bash agent.sh TOKEN`. Never pipe
 A token in the command can be read by every account on the host while the
 script runs, and can stay in the `sudo` log and the shell history. After a join
 it is worth nothing. Leave it out to be asked for it instead. With a token as an
-argument, standard input is not read.
+argument, lines on standard input are not used; the script says so, and `--allow`
+is the way to add them. With `--start`, or with `--host-id` and
+`--controller-key`, a host that has not joined is installed and not asked.
 
 The script then downloads from
 `SERVER_BASE/install/ARCHIVE`, not from GitHub. It does not check the

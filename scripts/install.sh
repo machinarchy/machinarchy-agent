@@ -28,6 +28,11 @@
 #   END
 set -euo pipefail
 
+# The names that hold the token or the blob. One that the environment exports
+# would pass what the script puts into it on to every program it starts.
+set +a
+unset -v token typed settings input input_blob input_lines blob raw decoded value line out lines
+
 # Empty when the script comes through a pipe: then $0 is the shell, not a file
 # of ours, and standard input is the script itself.
 readonly SCRIPT_FILE="${BASH_SOURCE[0]:-}"
@@ -135,7 +140,7 @@ parse_blob() {
     raw="$(head -c $((MAX_BLOB_BYTES + 1)))" || true
   else
     [[ -f "${source}" ]] ||
-      die "blob file not found$([[ "${source}" == *mae_* ]] && echo " (not shown: it may be a token)" || echo ": ${source}")"
+      die "blob file not found (the path is not shown: it may be a blob or a token)"
     raw="$(head -c $((MAX_BLOB_BYTES + 1)) -- "${source}")" || true
   fi
   ((${#raw} <= MAX_BLOB_BYTES)) || die "the blob is larger than ${MAX_BLOB_BYTES} bytes"
@@ -568,6 +573,14 @@ main() {
     trap on_exit EXIT
     # With a token there is nothing to read, and an open pipe would never end.
     if [[ -z "${blob_source}${token}" && -n "${SCRIPT_FILE}" && ! -t 0 ]]; then blob_source="-"; fi
+    # Only looked at for a second, to say that it counts for nothing. Without
+    # SCRIPT_FILE standard input is the script.
+    if [[ -n "${token}" && -n "${SCRIPT_FILE}" && ! -t 0 ]]; then
+      local ignored=""
+      if IFS= read -r -t 1 ignored || [[ -n "${ignored}" ]]; then
+        warn "standard input is not read with a token; add lines with --allow"
+      fi
+    fi
   fi
   check_tools /etc/os-release
   if [[ "${action}" != install && -n "${blob_source}" ]]; then die "a blob is only used when installing"; fi
@@ -607,8 +620,10 @@ main() {
     state="$(sed -n 's/^MACHINARCHY_AGENT_STATE_FILE=//p' "${CONFIG_DIR}/agent.env" | tail -n 1)"
   fi
   state="${state:-${DEFAULT_STATE_FILE}}"
-  # Asked before the download, while the person is still there.
-  if from_server && [[ "${action}" == install && -z "${settings}" ]] && ! joined "${state}"; then
+  # Asked before the download, while the person is still there. --start and the
+  # root service's host and key say that this install is not a join.
+  if from_server && [[ "${action}" == install && -z "${settings}${host_id}${controller_key}" ]] &&
+    ((!start)) && ! joined "${state}"; then
     token="$(ask_token)"
     settings="$(token_settings "${token}")"
   fi
@@ -664,6 +679,9 @@ main() {
     step "Adding the lines to the allow list"
     add_lines "${dir}/machinarchy-agent" "${EXEC_CONFIG_DIR}" "${lines}"
     show_allowed "${EXEC_CONFIG_DIR}/allow"
+    # An install that stopped halfway leaves the list and no socket.
+    systemctl is-active --quiet machinarchy-executor.socket ||
+      warn "the root service's socket is not running, so it does nothing; to repair it, run again with --privileged"
     return 0
   fi
 

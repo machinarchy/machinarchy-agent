@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Review fixes for the installer's token (7.1)
+
+- **Why:** security review of e2eb488 by a fresh subagent.
+- **Changed:** `install.sh` drops exported variables with the names it uses for the token; never prints a `--blob-file` path; warns when lines on standard input are ignored because of a token, and when a lines-only run finds the root executor's socket stopped; a server's script does not ask for a token with `--start`, `--host-id` or `--controller-key`. Tests now cover these, a token with an open standard input, the lines-only conditions, an unchanged list after a refused line, and what every child gets.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped); `test-install.sh` in Debian 13 and Ubuntu 24.04 containers (amd64); the Debian 12 systemd join again. Seven deliberately broken copies of `install.sh` each fail the tests. Not run: Ubuntu and Alma with systemd, SELinux, arm64, a real server; the fixes were not reviewed again.
+
 ## 2026-12-30 — The installer takes a token (7.1)
 
 - **Why:** ADR-137 of the controller. The owner started the step before phase 6 is merged and before ADR-137 is in the controller's `main` (CI was stuck).
