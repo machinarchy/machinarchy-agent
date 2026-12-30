@@ -51,6 +51,9 @@ notes and file-level details belong in `ChangeLogAI.md`.
 - `install.sh` with a blob on a host that has run before joins it again, waits
   up to a minute, and puts the previous identity and settings back if the host
   has not joined or the script is interrupted.
+- `install.sh` names each placeholder a server fills in only once. Before, a
+  server that replaced all of them put checksum lines outside a comment, and the
+  shell tried to run them.
 
 ## 0.13.5 - 2026-12-23
 

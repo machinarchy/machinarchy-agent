@@ -310,14 +310,18 @@ expect_fail "larger than" run --version "${version}" --blob-stdin <<<"$(head -c 
 
 # A script from a server: it downloads from there, reads standard input without
 # a flag, brings the root service along and deletes itself.
+for name in SERVER_BASE SERVER_SUMS SERVER_AGENT_URL SERVER_KEYS; do
+  [[ "$(grep -o "@${name}@" "${repo_root}/scripts/install.sh" | wc -l)" -eq 1 ]] || fail "@${name}@ must stand once in install.sh"
+done
+# A server may replace every placeholder it finds, not only the settings.
 server() { # server SUMS_FILE : write the filled-in script
   local sums; sums="$(cat "$1")"
   local script; script="$(cat "${repo_root}/scripts/install.sh")"
-  script="${script/'readonly SERVER_BASE="@SERVER_BASE@"'/'readonly SERVER_BASE="https://ops.example.com"'}"
-  script="${script/'readonly SERVER_SUMS="@SERVER_SUMS@"'/"readonly SERVER_SUMS=\"${sums}\""}"
+  script="${script//@SERVER_BASE@/https://ops.example.com}"
+  script="${script//@SERVER_SUMS@/"${sums}"}"
   script="${script/'readonly DEFAULT_VERSION="@RELEASE_TAG@"'/"readonly DEFAULT_VERSION=\"${version}\""}"
-  script="${script/'readonly SERVER_AGENT_URL="@SERVER_AGENT_URL@"'/"readonly SERVER_AGENT_URL=\"${STUB_AGENT_URL-https://ops.example.com:9443}\""}"
-  script="${script/'readonly SERVER_KEYS="@SERVER_KEYS@"'/"readonly SERVER_KEYS=\"${STUB_KEYS-AbC+/=,dEf=}\""}"
+  script="${script//@SERVER_AGENT_URL@/"${STUB_AGENT_URL-https://ops.example.com:9443}"}"
+  script="${script//@SERVER_KEYS@/"${STUB_KEYS-AbC+/=,dEf=}"}"
   script="${script/'readonly DEFAULT_STATE_FILE="/var/lib/machinarchy-agent/state.json"'/"readonly DEFAULT_STATE_FILE=\"${tmp}/joined.json\""}"
   script="${script/'readonly CONFIG_DIR="/etc/machinarchy-agent"'/"readonly CONFIG_DIR=\"${tmp}/no-config\""}"
   printf '%s\n' "${script}" >"${tmp}/agent.sh"
@@ -355,6 +359,8 @@ out="$(served </dev/null 2>"${tmp}/progress")" || fail "update from a server fai
 grep -q "^\[INFO\]  \[1/2\] Downloading machinarchy-agent ${version}$" "${tmp}/progress" || fail "step lines: $(cat "${tmp}/progress")"
 grep -q '^\[INFO\]  \[2/2\]' "${tmp}/progress" || fail "the last step is missing"
 grep -q -- '--progress-bar' "${STUB_LOG}" && fail "a progress bar without a terminal"
+[[ "$(wc -l <"${fixture}/checksums.txt")" -ge 2 ]] || fail "the fixture needs two checksum lines"
+grep -vE '^\[(INFO|WARN)\]  ' "${tmp}/progress" && fail "a filled-in script printed errors"
 
 # Piped: the script is standard input, and no file called bash is its own.
 server "${fixture}/checksums.txt"

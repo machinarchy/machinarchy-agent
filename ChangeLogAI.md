@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — Placeholders once, and a split bullet (7.1a)
+
+- **Why:** the comments at the top of `install.sh` held the server's placeholders too. A server that replaces every one put the second checksum line outside the comment, where the shell ran it (`command not found`). In the deployment guide the `--allow` bullet had split the bullet about the blob.
+- **Changed:** the comments use the names without `@`; each placeholder stands once. The tests now fill in a script by replacing every placeholder, check the count, and fail when a filled-in script prints anything but its own messages. The blob bullet is whole again.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `docs/deployment/systemd.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** both new checks failed before the fix. Every target of `make check` passed, run in parallel groups, not as one `make check` (systemd unit verification skipped). In the first run, on a loaded machine, `TestAgentEndToEnd` hit its 20 s limit and lint was refused beside another golangci-lint; `internal/app`, lint, build and the protocol module passed when run again.
+
 ## 2026-12-30 — Review fixes for the installer's token (7.1)
 
 - **Why:** security review of e2eb488 by a fresh subagent.

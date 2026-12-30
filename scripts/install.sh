@@ -13,9 +13,9 @@
 # the release checksums before anything runs.
 #
 # Two sources, one script. As a release asset it downloads from GitHub. A
-# Machinarchy server that hands it out fills in @SERVER_BASE@ and @SERVER_SUMS@
+# Machinarchy server that hands it out fills in SERVER_BASE and SERVER_SUMS below
 # (its own address and the lines of its checksums.txt); then the archive comes
-# from that server. It also fills in @SERVER_AGENT_URL@ and @SERVER_KEYS@ (its
+# from that server. It also fills in SERVER_AGENT_URL and SERVER_KEYS (its
 # address for agents and its public keys), and one line does everything:
 #
 #   curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- TOKEN
@@ -38,7 +38,8 @@ unset -v token typed settings input input_blob input_lines blob raw decoded valu
 readonly SCRIPT_FILE="${BASH_SOURCE[0]:-}"
 readonly REPO="machinarchy/machinarchy-agent"
 readonly DEFAULT_VERSION="@RELEASE_TAG@" # stamped by the release workflow
-# Filled in by a server that hands out this script; unfilled from GitHub.
+# Filled in by a server that hands out this script; unfilled from GitHub. Each
+# placeholder stands only here: a value of several lines would end a comment.
 readonly SERVER_BASE="@SERVER_BASE@"
 readonly SERVER_SUMS="@SERVER_SUMS@"
 readonly SERVER_AGENT_URL="@SERVER_AGENT_URL@"

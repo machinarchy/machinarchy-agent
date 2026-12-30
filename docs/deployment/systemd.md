@@ -62,10 +62,10 @@ sudo bash install.sh --blob-file agent.blob
 ```
 
 - The blob is read from `--blob-file` or `--blob-stdin`, never from an argument.
-- `--allow 'LINE'`, more than once if needed, adds a line to the root
-  executor's allow list, as the lines on standard input do.
   Only the server URL, controller key and one-time token are accepted (an agent
   name sent by an older controller is dropped).
+- `--allow 'LINE'`, more than once if needed, adds a line to the root
+  executor's allow list, as the lines on standard input do.
 - Existing settings in `agent.env` are kept. The token is in
   `/etc/machinarchy-agent/enrollment.token` (mode `0600`) until the join ends,
   and is removed then, whether it worked or not.
