@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-31 — Entries of 0.14.0 and 0.15.0 are under version headings (7.1c)
+
+- **Why:** both releases were out, but their entries still stood under `## Unreleased`.
+- **Changed:** those entries moved under `## 0.15.0` and `## 0.14.0`, by the first tag that contains their commit and dated by the tagged commit; none reworded or removed. The wrong-clock entry is under 0.14.0, with the wording it got after that release. Only the entries of 7.1, 7.1a and 7.1b stay under `## Unreleased`. No user-visible change.
+- **Files:** `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** script comparing the entries before and after (same set, older versions unchanged); `git blame` and `git tag --contains` for the commit of each moved entry. Docs only: no build or tests run.
+
 ## 2026-12-31 — Security review of the whole installer (7.1b)
 
 - **Why:** the fixes in 5529d79 were not reviewed again, and the 6.3 part of `install.sh` (released in 0.15.0) had only a self review.

@@ -7,10 +7,30 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- A script handed out by a Machinarchy server takes the one-time token as an
+  argument (`curl … | sudo bash -s -- TOKEN`), asks for it on the terminal when
+  a new host has none, and takes allow-list lines as `--allow`. On a joined host
+  with the root service, lines without a blob or token change only the list.
+
+### Fixed
+
+- `install.sh` names each placeholder a server fills in only once. Before, a
+  server that replaced all of them put checksum lines outside a comment, and the
+  shell tried to run them.
+- `install.sh` from a server that stopped early (a wrong argument, a missing
+  tool) deleted the folder named by the variable `work`, when root's
+  environment exported one. It now deletes only its own download folder.
+- A join that puts the previous identity back no longer follows a link in the
+  agent's state folder. The agent's own user could use one to make the
+  installer, as root, move a file into another folder.
+
+## 0.15.0 - 2026-12-30
+
+### Added
+
 - The agent accepts a certificate of the agent port that the controller signed
   with its own signing key, so such a controller needs no certificate files and
   the host no CA file. Other certificates are checked as before (ADR-0016).
-
 - `install.sh` with a blob does everything in one run: it starts the service,
   waits until the host has joined, says in words why not, and leaves no token or
   blob file behind. `--start` is no longer needed with a blob. The host ID is
@@ -22,12 +42,12 @@ notes and file-level details belong in `ChangeLogAI.md`.
   into `bash`.
 - A Machinarchy server can hand out `install.sh` with its address and checksums
   filled in; one paste then installs from that server, root executor included.
-- A script handed out by a Machinarchy server takes the one-time token as an
-  argument (`curl … | sudo bash -s -- TOKEN`), asks for it on the terminal when
-  a new host has none, and takes allow-list lines as `--allow`. On a joined host
-  with the root service, lines without a blob or token change only the list.
 - Installing the release that is installed already keeps the earlier rollback
   copy.
+
+## 0.14.0 - 2026-12-30
+
+### Added
 
 - The log has one line for each task, `operation finished`: the operation ID,
   the capability, how it ended and how long it ran. Input and output are never
@@ -51,15 +71,6 @@ notes and file-level details belong in `ChangeLogAI.md`.
 - `install.sh` with a blob on a host that has run before joins it again, waits
   up to a minute, and puts the previous identity and settings back if the host
   has not joined or the script is interrupted.
-- `install.sh` names each placeholder a server fills in only once. Before, a
-  server that replaced all of them put checksum lines outside a comment, and the
-  shell tried to run them.
-- `install.sh` from a server that stopped early (a wrong argument, a missing
-  tool) deleted the folder named by the variable `work`, when root's
-  environment exported one. It now deletes only its own download folder.
-- A join that puts the previous identity back no longer follows a link in the
-  agent's state folder. The agent's own user could use one to make the
-  installer, as root, move a file into another folder.
 
 ## 0.13.5 - 2026-12-23
 
