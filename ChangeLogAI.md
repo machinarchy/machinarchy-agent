@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-31 — The token join on Ubuntu 24.04 and AlmaLinux 9 (7.1)
+
+- **Why:** the installer's token was tried with systemd on Debian 12 only, with a stand-in for `curl`.
+- **Changed:** nothing in the code; this entry records the result.
+- **Files:** `ChangeLogAI.md`.
+- **Checks run:** in amd64 containers with systemd (Ubuntu 24.04: systemd 255, curl 8.5.0; AlmaLinux 9.9: systemd 252, curl 7.76.1), with the real `curl` from a throwaway HTTPS server that fills in the placeholders, and `fakecontroller` behind a certificate signed by the pinned key. On both, `curl … | sudo bash` with `sudo` asking for a password: a typed token with `--allow` joined; an update kept the host ID and the list; lines only changed the list and did not restart the agent; a token as argument joined again; a wrong token and a refused line installed nothing; no terminal gave the error that says what to run. The token was in no output of the installer and in no file under `/etc`, `/home`, `/root`, `/tmp`, `/usr/local` and the state folder; as an argument it is in the journal, written by `sudo`. `make check` not run (no code change). Not run: SELinux, arm64, a real server.
+
 ## 2026-12-30 — Placeholders once, and a split bullet (7.1a)
 
 - **Why:** the comments at the top of `install.sh` held the server's placeholders too. A server that replaces every one put the second checksum line outside the comment, where the shell ran it (`command not found`). In the deployment guide the `--allow` bullet had split the bullet about the blob.
