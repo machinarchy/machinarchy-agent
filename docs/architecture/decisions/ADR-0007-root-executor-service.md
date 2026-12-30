@@ -2,8 +2,8 @@
 
 - Status: Accepted 2026-12-07 (owner), with D1–D4 as proposed (roadmap 46.1).
 - Date: 2026-12-07
-- **Amended by:** [ADR-0016](ADR-0016-join-with-one-paste.md) (proposed; §5:
-  the installer may add lines to the allow list).
+- **Amended by:** [ADR-0016](ADR-0016-join-with-one-paste.md) (§5: the installer
+  may add lines to the allow list).
 
 ## Context
 

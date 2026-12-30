@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — ADR-0016 accepted
+
+- **Why:** the owner accepted it.
+- **Changed:** status only.
+- **Files:** `docs/architecture/decisions/ADR-0016-join-with-one-paste.md`, `docs/architecture/decisions/ADR-0007-root-executor-service.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`. `make check` not run (documents only).
+
 ## 2026-12-30 — ADR-0016: join with one paste (6.1)
 
 - **Why:** the agent will trust a certificate signed by a pinned key, and the installer will write lines into the root service's allow list.

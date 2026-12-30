@@ -1,7 +1,7 @@
 # ADR-0016: Join with one paste, on the agent side
 
-- Status: Proposed (the controller's part, Machinarchy ADR-135, was accepted
-  2026-12-27 by the owner).
+- Status: Accepted 2026-12-30 (owner; builds on Machinarchy ADR-135, accepted
+  2026-12-27).
 - Date: 2026-12-30
 - Amends: [ADR-0007](ADR-0007-root-executor-service.md) (§5: the installer may
   add lines to the allow list)
