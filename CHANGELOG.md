@@ -7,6 +7,24 @@ notes and file-level details belong in `ChangeLogAI.md`.
 
 ### Added
 
+- The agent accepts a certificate of the agent port that the controller signed
+  with its own signing key, so such a controller needs no certificate files and
+  the host no CA file. Other certificates are checked as before (ADR-0016).
+
+- `install.sh` with a blob does everything in one run: it starts the service,
+  waits until the host has joined, says in words why not, and leaves no token or
+  blob file behind. `--start` is no longer needed with a blob. The host ID is
+  found by itself, so `--privileged` needs no `--host-id`. Lines for the root
+  executor's allow list can follow the blob on standard input (ADR-0016).
+- `install.sh` shows what it does: numbered steps, a download bar and a wait
+  counter on a terminal, and why a join is not done yet. A stalled GitHub
+  download now ends with an error instead of hanging. It can also be piped
+  into `bash`.
+- A Machinarchy server can hand out `install.sh` with its address and checksums
+  filled in; one paste then installs from that server, root executor included.
+- Installing the release that is installed already keeps the earlier rollback
+  copy.
+
 - The log has one line for each task, `operation finished`: the operation ID,
   the capability, how it ended and how long it ran. Input and output are never
   logged.

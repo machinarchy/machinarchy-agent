@@ -10,7 +10,7 @@ existing agents must be re-enrolled against the controller's server URL.
 |---|---|---|
 | `MACHINARCHY_ENVIRONMENT` | `production` | `production` requires an `https://` server URL; `development` also allows `http://` |
 | `MACHINARCHY_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
-| `MACHINARCHY_AGENT_SERVER_URL` | — (required) | The controller's agent gateway, `https://host[:port]` (no path or credentials). `http://` is accepted only with `MACHINARCHY_ENVIRONMENT=development`. The certificate is always verified |
+| `MACHINARCHY_AGENT_SERVER_URL` | — (required) | The controller's agent gateway, `https://host[:port]` (no path or credentials). `http://` is accepted only with `MACHINARCHY_ENVIRONMENT=development`. The certificate is always verified: by the pinned controller key when the controller signed it itself ([protocol](protocol.md#server-certificate)), else in the usual way |
 | `MACHINARCHY_AGENT_SERVER_CA_FILE` | system roots | PEM file with extra trusted roots for a private controller CA |
 | `MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY` or `_FILE` | — (required) | Base64 Ed25519 key that signs commands and responses. During a [signing-key rotation](runbook.md#controller-signing-key-rotation), two keys (current and next) separated by a comma, or one per line in the file |
 | `MACHINARCHY_AGENT_ENROLLMENT_TOKEN` or `_FILE` | — | Single-use token issued for this host by a machinarchy owner (`POST /api/v1/agents/enrollment-tokens`). Needed only until the first registration; the file must be 0600 |

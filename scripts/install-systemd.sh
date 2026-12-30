@@ -275,13 +275,16 @@ backup_binary="${BACKUP_DIR}/machinarchy-agent.previous"
 backup_unit="${BACKUP_DIR}/machinarchy-agent.service.previous"
 had_binary=0
 had_unit=0
-if [[ -f "${BIN_DEST}" ]]; then
+# Installing what is there already keeps the earlier rollback copies.
+same=0
+if cmp -s -- "${BIN_DEST}" "${BIN_SOURCE}" && cmp -s -- "${UNIT_DEST}" "${SERVICE_SOURCE}"; then same=1; fi
+if ((!same)) && [[ -f "${BIN_DEST}" ]]; then
   had_binary=1
   temp_backup="$(mktemp "${BACKUP_DIR}/.agent.previous.XXXXXX")"
   install -o root -g root -m 0755 "${BIN_DEST}" "${temp_backup}"
   mv -f -- "${temp_backup}" "${backup_binary}"
 fi
-if [[ -f "${UNIT_DEST}" ]]; then
+if ((!same)) && [[ -f "${UNIT_DEST}" ]]; then
   had_unit=1
   temp_unit_backup="$(mktemp "${BACKUP_DIR}/.unit.previous.XXXXXX")"
   install -o root -g root -m 0644 "${UNIT_DEST}" "${temp_unit_backup}"
@@ -306,6 +309,10 @@ temp_unit=""
 systemctl daemon-reload
 if ((was_active)); then
   if ! systemctl restart "${SERVICE_NAME}"; then
+    if ((same)); then
+      echo "Agent restart failed; see: journalctl -u ${SERVICE_NAME}" >&2
+      exit 1
+    fi
     echo "Agent restart failed; attempting to restore the previous installation." >&2
     if ((had_binary)); then
       restore_binary="$(mktemp "$(dirname -- "${BIN_DEST}")/.machinarchy-agent.restore.XXXXXX")"

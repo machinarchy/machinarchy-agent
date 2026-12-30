@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -106,5 +107,28 @@ func TestHealthcheckNeedsOnlyTheStateFile(t *testing.T) {
 	errOut.Reset()
 	if code := run([]string{"--healthcheck"}, &out, &errOut, env); code != 0 {
 		t.Fatalf("enrolled with a lease = %d %q", code, errOut.String())
+	}
+}
+
+func TestMergeAllowListFlag(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "allow")
+	if err := os.WriteFile(path, []byte("# mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := mergeAllowList(path, strings.NewReader("system.facts\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "# mine\n# machinarchy: begin.") || !strings.Contains(out.String(), "\nsystem.facts\n") {
+		t.Fatalf("merged = %q", out.String())
+	}
+	out.Reset()
+	for name, input := range map[string]string{"refused line": "exec.run", "too large": strings.Repeat("\n", maxAllowInput+1)} {
+		if err := mergeAllowList(path, strings.NewReader(input), &out); err == nil || out.Len() != 0 {
+			t.Errorf("%s: err = %v, output %q", name, err, out.String())
+		}
+	}
+	if err := mergeAllowList(path+".missing", strings.NewReader(""), &out); err == nil {
+		t.Error("a missing list was accepted")
 	}
 }

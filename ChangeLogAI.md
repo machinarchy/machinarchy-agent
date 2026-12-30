@@ -1,5 +1,55 @@
 # AI Change Log
 
+## 2026-12-30 — Shellcheck warnings of the CI runner (6.3)
+
+- **Why:** the deployment check of PR 69 failed: the runner's shellcheck is older than the local 0.11.0.
+- **Changed:** `check_tools` is given the path it reads; the test's indirectly called stub also silences SC2317. No behaviour change.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped). The runner's shellcheck version was not run.
+
+## 2026-12-30 — Review fixes for joining with one paste (6.3)
+
+- **Why:** review of the phase branch.
+- **Changed:** a refused allow-list line is named by its number, not quoted (a misplaced blob holds the enrolment token); notes and empty lines alone no longer install the root service; a failed lease renewal reports the reason since the restart. New tests run a whole join and a failed renewal in a repointed copy of `install.sh`, and check that `install-systemd.sh` keeps the rollback copy on a repeat install.
+- **Files:** `internal/rootexec/{allowfile.go,allowfile_test.go}`, `scripts/{install.sh,test-install.sh}`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped); `scripts/test-install.sh` also in Ubuntu 24.04 and Debian 13 containers (amd64). Three deliberate breakages each fail the tests. Still not run: SELinux, arm64, a real controller, an independent security review.
+
+## 2026-12-30 — Installer progress output and piped start (6.3)
+
+- **Why:** the owner asked for progress output, relayed by another session: a silent run looks stuck. Two faults showed up for a piped run.
+- **Changed:** `[INFO]`/`[WARN]`/`[ERROR]` lines with step numbers on stderr, a download bar and wait counter on a terminal, the reason during the wait, retry notices, a stall limit for GitHub downloads. Piped, the script no longer fails on `BASH_SOURCE`, never deletes `$0` and never reads standard input.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed at low load (systemd unit verification skipped); at load average 13, `TestReplacedAndRemovedCatalogsGiveTheirPlaceBack` ran past its 10 s limit under `-race` (no Go change here). The 6.3 container scenarios again on Debian 13, Ubuntu 24.04, AlmaLinux 9, and one failed join on a terminal. Piped start and cut-off script tested with stubs only.
+
+## 2026-12-30 — One paste installs, joins and prepares (6.3)
+
+- **Why:** ADR-135 §3–§5 of the controller and ADR-0016.
+- **Changed:** `install.sh` takes the archive from GitHub or from a server that filled in `@SERVER_BASE@`/`@SERVER_SUMS@`; a blob always starts and waits for the join and one lease renewal, and says why not; the host ID comes from the state file; lines after the blob go into the marked block of the allow list; no token is left; missing tools are named with packages. New flag `--merge-allow-list` checks and merges the lines in Go with the protocol module's rules (beyond the step's listed files: the rules are Go). `install-systemd.sh` keeps the rollback copy when nothing changed. No wire change.
+- **Behaviour changes:** a blob starts the service without `--start`; a failed first join disables the service and removes the token.
+- **Files:** `scripts/{install.sh,install-systemd.sh,test-install.sh}`, `cmd/machinarchy-agent/{main.go,main_test.go}`, `internal/rootexec/{allowfile.go,allowfile_test.go}`, `docs/{security,runbook}.md`, `docs/deployment/systemd.md`, ADR-0016, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped: no systemd-analyze); `make vuln` found nothing. In systemd containers on amd64 (Debian 13 systemd 257, Ubuntu 24.04 systemd 255, AlmaLinux 9 systemd 252) with a throwaway `fakecontroller` server: paste with lines, the same paste again, update, lines alone, a refused line, used token, another server, no answer, wrong clock, repeat install. Self security review of the diff. Not run: arm64, SELinux, the real controller, an independent review.
+
+## 2026-12-30 — Accept a certificate signed by a pinned controller key (6.2)
+
+- **Why:** ADR-135 §1 of the controller and ADR-0016: no certificate files and no CA file.
+- **Changed:** a certificate named `machinarchy-agent-gateway` is judged by the pinned keys alone; others are checked as before; `machinarchy-pinned` is offered in ALPN. The two names are constants in `protocol/agentv1`; no message changed, no fixture or `ProtocolVersion` change.
+- **Files:** `internal/transport/{transport.go,servercert.go,servercert_test.go,servercert_gateway_test.go}`, `internal/app/{app.go,app_test.go}`, `internal/fakecontroller/tls.go`, `protocol/agentv1/messages.go`, `docs/{protocol,configuration,security,runbook}.md`, `docs/deployment/systemd.md`, ADR-0016, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** tests written first (failed to build); `make check` passed (systemd unit verification skipped); `make vuln` found nothing; tests fail with the check taken out; a throwaway copy of the controller's `origin/main` with `servercert.go` of `.plan/162.1.patch` served its certificate over gRPC, and the agent accepted it with the pinned key and refused it with another. Security review by a subagent with fresh context: no vulnerability; its two test gaps (host name on the authority path, ALPN offer) were closed. Not run against a running 0.60.0 server.
+
+## 2026-12-30 — ADR-0016 accepted
+
+- **Why:** the owner accepted it.
+- **Changed:** status only.
+- **Files:** `docs/architecture/decisions/ADR-0016-join-with-one-paste.md`, `docs/architecture/decisions/ADR-0007-root-executor-service.md`, `ChangeLogAI.md`.
+- **Checks run:** `git diff --check`. `make check` not run (documents only).
+
+## 2026-12-30 — ADR-0016: join with one paste (6.1)
+
+- **Why:** the agent will trust a certificate signed by a pinned key, and the installer will write lines into the root service's allow list.
+- **Changed:** new ADR, status Proposed; ADR-0007 names it. No code.
+- **Files:** `docs/architecture/decisions/ADR-0016-join-with-one-paste.md`, `docs/architecture/decisions/ADR-0007-root-executor-service.md`, `ChangeLogAI.md`.
+- **Checks run:** relative links resolve; `git diff --check`; compared with the controller's ADR-135, ADR-133 §4 and `.plan/6.2.patch`. `make check` not run (documents only).
+
 ## 2026-12-30 — No controller version for the wrong-clock message
 
 - **Why:** "0.14 or newer" is the agent's version; no released controller sends its time yet.

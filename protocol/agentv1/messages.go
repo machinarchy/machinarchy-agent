@@ -30,6 +30,17 @@ const (
 // words a message; an agent must not act on it or set a clock by it.
 const ServerTimeTrailer = "machinarchy-server-time"
 
+// The certificate a controller makes for the agent port and signs with its
+// signing key (ADR-135 in the machinarchy repository).
+const (
+	// GatewayCertificateName is its DNS name. A certificate with this name is
+	// accepted only when a pinned controller key signed it.
+	GatewayCertificateName = "machinarchy-agent-gateway"
+	// PinnedALPN is offered beside h2 and never chosen: it tells the server that
+	// the agent accepts such a certificate.
+	PinnedALPN = "machinarchy-pinned"
+)
+
 // ValidIdentifier reports whether value is a safe identifier. Identifiers are
 // also used as NATS subject tokens and JetStream consumer names.
 func ValidIdentifier(value string) bool {

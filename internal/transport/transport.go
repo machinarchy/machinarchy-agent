@@ -74,6 +74,9 @@ type Options struct {
 	// IdentityKey is presented as a TLS client certificate when the server
 	// asks for one. Without it, or over plaintext, none is sent.
 	IdentityKey ed25519.PrivateKey
+	// ControllerKeys are the pinned controller keys. A certificate for the
+	// agent port that one of them signed needs no authority.
+	ControllerKeys []ed25519.PublicKey
 	// AllowPlaintext permits http:// URLs.
 	AllowPlaintext bool
 	// UserAgent identifies the agent version.
@@ -84,7 +87,7 @@ type Options struct {
 }
 
 // ParseServerURL validates a server URL and returns the dial target and
-// whether TLS is used. TLS verification is never skipped.
+// whether TLS is used. The server's certificate is always verified.
 func ParseServerURL(raw string, allowPlaintext bool) (target string, useTLS bool, err error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
@@ -157,6 +160,11 @@ func Dial(opts Options) (Client, error) {
 			}
 			tlsConfig.Certificates = []tls.Certificate{certificate}
 		}
+		host, _, err := net.SplitHostPort(target)
+		if err != nil {
+			return nil, fmt.Errorf("configure controller connection: %w", err)
+		}
+		verifyPinnedOrAuthority(tlsConfig, host, opts.ControllerKeys)
 		creds = credentials.NewTLS(tlsConfig)
 	} else {
 		creds = insecure.NewCredentials()
