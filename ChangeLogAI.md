@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — No controller version for the wrong-clock message
+
+- **Why:** "0.14 or newer" is the agent's version; no released controller sends its time yet.
+- **Changed:** the version was removed from the changelog entry. Text only.
+- **Files:** `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `git grep machinarchy-server-time origin/main` in `../machinarchy` finds nothing; `git diff --check`. `make check` not run.
+
 ## 2026-12-30 — Licensed under Apache 2.0
 
 - The license changed from MIT to Apache 2.0 (`LICENSE`, `NOTICE`, the README, and `NOTICE` in the release archive), for its patent grant and because it gives no right to the name or logo. Releases made before this stay under MIT.
