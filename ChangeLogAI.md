@@ -1,5 +1,12 @@
 # AI Change Log
 
+## 2026-12-30 — ADR-0016: join with one paste (6.1)
+
+- **Why:** the agent will trust a certificate signed by a pinned key, and the installer will write lines into the root service's allow list.
+- **Changed:** new ADR, status Proposed; ADR-0007 names it. No code.
+- **Files:** `docs/architecture/decisions/ADR-0016-join-with-one-paste.md`, `docs/architecture/decisions/ADR-0007-root-executor-service.md`, `ChangeLogAI.md`.
+- **Checks run:** relative links resolve; `git diff --check`; compared with the controller's ADR-135, ADR-133 §4 and `.plan/6.2.patch`. `make check` not run (documents only).
+
 ## 2026-12-30 — No controller version for the wrong-clock message
 
 - **Why:** "0.14 or newer" is the agent's version; no released controller sends its time yet.
