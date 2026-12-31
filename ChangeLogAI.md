@@ -1,5 +1,49 @@
 # AI Change Log
 
+## 2026-12-31 — Entries of 0.14.0 and 0.15.0 are under version headings (7.1c)
+
+- **Why:** both releases were out, but their entries still stood under `## Unreleased`.
+- **Changed:** those entries moved under `## 0.15.0` and `## 0.14.0`, by the first tag that contains their commit and dated by the tagged commit; none reworded or removed. The wrong-clock entry is under 0.14.0, with the wording it got after that release. Only the entries of 7.1, 7.1a and 7.1b stay under `## Unreleased`. No user-visible change.
+- **Files:** `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** script comparing the entries before and after (same set, older versions unchanged); `git blame` and `git tag --contains` for the commit of each moved entry. Docs only: no build or tests run.
+
+## 2026-12-31 — Security review of the whole installer (7.1b)
+
+- **Why:** the fixes in 5529d79 were not reviewed again, and the 6.3 part of `install.sh` (released in 0.15.0) had only a self review.
+- **Found and fixed (Medium, both from 6.3):** a server's script sets its exit trap before it makes its download folder, so an early error ran `rm -rf` on the folder an exported `work` named; `restore_previous` moved `state.json.before` onto a name in the folder of the agent's user, so a link there to another folder made root put a file of that user's choice into it.
+- **Found and fixed (Low):** `ignored`, which can hold a line of a blob, is now dropped from the environment like the other names.
+- **Left (Low):** the download from a server has no size limit, and it accepts any certificate, so somebody on the path can fill the disk (the checksum still refuses the archive); a named pipe as `--blob-file` can hang; two runs at the same time are not kept apart.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** the review read `install.sh`, and `install-systemd.sh` and `internal/rootexec/allowfile.go` as far as it calls them. Both Medium tests failed before their fix; `ignored` has no test that fails without it. Every target of `make check` passed, not as one `make check` run (systemd unit verification skipped: no `systemd-analyze`). In the first race run, on a machine loaded by other sessions, four tests in `internal/{app,dispatch,ephemeral}` hit their time limits, two of them again when repeated under load; all three packages passed in full once it was quieter. Not run: containers, SELinux, arm64, a real server.
+
+## 2026-12-31 — The token join on Ubuntu 24.04 and AlmaLinux 9 (7.1)
+
+- **Why:** the installer's token was tried with systemd on Debian 12 only, with a stand-in for `curl`.
+- **Changed:** nothing in the code; this entry records the result.
+- **Files:** `ChangeLogAI.md`.
+- **Checks run:** in amd64 containers with systemd (Ubuntu 24.04: systemd 255, curl 8.5.0; AlmaLinux 9.9: systemd 252, curl 7.76.1), with the real `curl` from a throwaway HTTPS server that fills in the placeholders, and `fakecontroller` behind a certificate signed by the pinned key. On both, `curl … | sudo bash` with `sudo` asking for a password: a typed token with `--allow` joined; an update kept the host ID and the list; lines only changed the list and did not restart the agent; a token as argument joined again; a wrong token and a refused line installed nothing; no terminal gave the error that says what to run. The token was in no output of the installer and in no file under `/etc`, `/home`, `/root`, `/tmp`, `/usr/local` and the state folder; as an argument it is in the journal, written by `sudo`. `make check` not run (no code change). Not run: SELinux, arm64, a real server.
+
+## 2026-12-30 — Placeholders once, and a split bullet (7.1a)
+
+- **Why:** the comments at the top of `install.sh` held the server's placeholders too. A server that replaces every one put the second checksum line outside the comment, where the shell ran it (`command not found`). In the deployment guide the `--allow` bullet had split the bullet about the blob.
+- **Changed:** the comments use the names without `@`; each placeholder stands once. The tests now fill in a script by replacing every placeholder, check the count, and fail when a filled-in script prints anything but its own messages. The blob bullet is whole again.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `docs/deployment/systemd.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** both new checks failed before the fix. Every target of `make check` passed, run in parallel groups, not as one `make check` (systemd unit verification skipped). In the first run, on a loaded machine, `TestAgentEndToEnd` hit its 20 s limit and lint was refused beside another golangci-lint; `internal/app`, lint, build and the protocol module passed when run again.
+
+## 2026-12-30 — Review fixes for the installer's token (7.1)
+
+- **Why:** security review of e2eb488 by a fresh subagent.
+- **Changed:** `install.sh` drops exported variables with the names it uses for the token; never prints a `--blob-file` path; warns when lines on standard input are ignored because of a token, and when a lines-only run finds the root executor's socket stopped; a server's script does not ask for a token with `--start`, `--host-id` or `--controller-key`. Tests now cover these, a token with an open standard input, the lines-only conditions, an unchanged list after a refused line, and what every child gets.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `docs/deployment/systemd.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped); `test-install.sh` in Debian 13 and Ubuntu 24.04 containers (amd64); the Debian 12 systemd join again. Seven deliberately broken copies of `install.sh` each fail the tests. Not run: Ubuntu and Alma with systemd, SELinux, arm64, a real server; the fixes were not reviewed again.
+
+## 2026-12-30 — The installer takes a token (7.1)
+
+- **Why:** ADR-137 of the controller. The owner started the step before phase 6 is merged and before ADR-137 is in the controller's `main` (CI was stuck).
+- **Changed:** in a script a server hands out, `install.sh` takes the token as an argument or asks for it on `/dev/tty`, with the server's `@SERVER_AGENT_URL@` and `@SERVER_KEYS@` checked as a blob is; `--allow LINE` adds allow-list lines; lines without a blob or token on a joined host with the root service change only the list (also for standard input); an unknown argument is not printed. ADR-0016 amended.
+- **Files:** `scripts/{install.sh,test-install.sh}`, `docs/deployment/systemd.md`, `docs/architecture/decisions/ADR-0016-join-with-one-paste.md`, `CHANGELOG.md`, `ChangeLogAI.md`.
+- **Checks run:** `make check` passed (systemd unit verification skipped). In a Debian 12 container with systemd (amd64), against `fakecontroller`, with a stand-in for `curl`: piped start with `sudo` asking for a password, typed token, Ctrl-C at the question, update, lines only, token as argument, no terminal. Not run: Ubuntu, Alma, real `curl`, SELinux, arm64, a real server, an independent security review.
+
 ## 2026-12-30 — Shellcheck warnings of the CI runner (6.3)
 
 - **Why:** the deployment check of PR 69 failed: the runner's shellcheck is older than the local 0.11.0.

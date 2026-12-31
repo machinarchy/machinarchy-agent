@@ -64,12 +64,17 @@ sudo bash install.sh --blob-file agent.blob
 - The blob is read from `--blob-file` or `--blob-stdin`, never from an argument.
   Only the server URL, controller key and one-time token are accepted (an agent
   name sent by an older controller is dropped).
+- `--allow 'LINE'`, more than once if needed, adds a line to the root
+  executor's allow list, as the lines on standard input do.
 - Existing settings in `agent.env` are kept. The token is in
   `/etc/machinarchy-agent/enrollment.token` (mode `0600`) until the join ends,
   and is removed then, whether it worked or not.
 - On standard input (`--blob-stdin`), lines for the root executor's allow list
   may follow the blob, one per line, or come alone for a host that has joined.
   They install the root executor ([section 9](#9-root-executor-service-privileged-tasks)).
+  Lines alone (also as `--allow`) on a joined host that has the root executor
+  change only the list: nothing else is upgraded or restarted. If the root
+  executor's socket is not running, the script says so; `--privileged` repairs it.
 - Upgrade: run again with a newer `--version` and no blob. Roll back with
   `--rollback`; remove with `--uninstall [--purge [--yes]]` (add `--version` to pin a tag).
 - The checksum only detects corruption; the attestation is the publisher check.
@@ -83,7 +88,31 @@ sudo bash install.sh --blob-file agent.blob
 
 A server that hands out this script fills in its own address and the checksums
 of the archives (`@SERVER_BASE@`, `@SERVER_SUMS@`: the lines of
-`checksums.txt`). The script then downloads from
+`checksums.txt`), and for a join with a token alone its address for agents and
+its public keys, separated by commas (`@SERVER_AGENT_URL@`, `@SERVER_KEYS@`).
+With a certificate that the host trusts, one line is enough:
+
+```bash
+curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- TOKEN
+```
+
+With another certificate the pasted command downloads the script with `-k`,
+checks its checksum and runs `sudo bash agent.sh TOKEN`. Never pipe
+`curl -k` into a shell.
+
+| The host | With a token | Without one |
+|---|---|---|
+| has not joined | joins | asks on the terminal, without showing it; without a terminal it ends and says what to run |
+| has joined | joins anew | updates the agent; with `--allow` and the root executor installed, only the list |
+
+A token in the command can be read by every account on the host while the
+script runs, and can stay in the `sudo` log and the shell history. After a join
+it is worth nothing. Leave it out to be asked for it instead. With a token as an
+argument, lines on standard input are not used; the script says so, and `--allow`
+is the way to add them. With `--start`, or with `--host-id` and
+`--controller-key`, a host that has not joined is installed and not asked.
+
+The script then downloads from
 `SERVER_BASE/install/ARCHIVE`, not from GitHub. It does not check the
 certificate of that download: the checksum in the script does, and the script's
 own checksum is in the pasted command. It reads standard input without a flag,
@@ -96,7 +125,11 @@ config.apply file /etc/motd
 END
 ```
 
-Run it again with no input to update the agent to the server's release.
+Run it again with no input to update the agent to the server's release:
+
+```bash
+curl -fsS https://SERVER/install/agent.sh | sudo bash
+```
 
 ## 2. Install or upgrade
 
